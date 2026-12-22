@@ -1,0 +1,101 @@
+package config
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestLoadExampleConfig(t *testing.T) {
+	cfg, err := Load(filepath.Join("..", "..", "config.example.json"))
+	if err != nil {
+		t.Fatalf("Load(config.example.json) error = %v", err)
+	}
+	if len(cfg.Apps) != 3 {
+		t.Fatalf("expected 3 apps in example config, got %d", len(cfg.Apps))
+	}
+	if cfg.Apps[0].Type != AppTypeStatic || cfg.Apps[1].Type != AppTypeCompose {
+		t.Fatalf("unexpected app types: %+v", cfg.Apps)
+	}
+	if cfg.Apps[1].Remote != "origin" {
+		t.Fatalf("expected default remote origin, got %q", cfg.Apps[1].Remote)
+	}
+}
+
+func TestLoadOrInitAndSaveRoundTrip(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "berth", "config.json")
+	cfg, created, err := LoadOrInit(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadOrInit error = %v", err)
+	}
+	if !created {
+		t.Fatal("expected created=true on first boot")
+	}
+	if len(cfg.Apps) != 0 {
+		t.Fatalf("expected empty starter apps, got %d", len(cfg.Apps))
+	}
+
+	cfg.Apps = append(cfg.Apps, AppConfig{
+		ID:         "files",
+		Name:       "Files",
+		Type:       AppTypeCompose,
+		Path:       "/srv/files",
+		Branch:     "main",
+		HealthURLs: []string{"https://files.example.com/healthz"},
+	})
+	if err := Save(cfgPath, cfg); err != nil {
+		t.Fatalf("Save error = %v", err)
+	}
+
+	reloaded, created2, err := LoadOrInit(cfgPath)
+	if err != nil || created2 {
+		t.Fatalf("reloaded LoadOrInit err=%v created=%v", err, created2)
+	}
+	if len(reloaded.Apps) != 1 || reloaded.Apps[0].ID != "files" {
+		t.Fatalf("unexpected reloaded apps: %+v", reloaded.Apps)
+	}
+}
+
+func TestConfigValidationErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+	}{
+		{
+			name: "duplicate id",
+			cfg: Config{
+				Apps: []AppConfig{
+					{ID: "files", Type: "compose", Path: "/srv/files"},
+					{ID: "files", Type: "compose", Path: "/srv/files2"},
+				},
+			},
+		},
+		{
+			name: "invalid type",
+			cfg: Config{
+				Apps: []AppConfig{{ID: "x", Type: "k8s", Path: "/srv/x"}},
+			},
+		},
+		{
+			name: "invalid health url",
+			cfg: Config{
+				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", HealthURLs: []string{"ftp://bad"}}},
+			},
+		},
+		{
+			name: "poll too short",
+			cfg: Config{
+				PollIntervalSeconds: 5,
+				Apps:                []AppConfig{{ID: "x", Type: "static", Path: "/srv/x"}},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := tc.cfg
+			if err := cfg.ApplyDefaultsAndValidate(); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}

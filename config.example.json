@@ -1,0 +1,48 @@
+{
+  "listen": "127.0.0.1:9090",
+  "data_dir": "/var/lib/berth",
+  "poll_interval_seconds": 180,
+  "health_interval_seconds": 60,
+  "cleanup": {
+    "after_deploy": true,
+    "schedule_hours": 24,
+    "builder_keep_storage": "512MB"
+  },
+  "apps": [
+    {
+      "id": "portfolio",
+      "name": "Portfolio (example.com)",
+      "type": "static",
+      "path": "/var/www/example.com",
+      "branch": "main",
+      "health_urls": [
+        "https://example.com"
+      ]
+    },
+    {
+      "id": "files",
+      "name": "Files",
+      "type": "compose",
+      "path": "/srv/files",
+      "branch": "main",
+      "compose_service": "files",
+      "pull_base_images": true,
+      "health_urls": [
+        "https://files.example.com/healthz",
+        "https://files-admin.example.com/healthz"
+      ]
+    },
+    {
+      "id": "api",
+      "name": "API",
+      "type": "compose",
+      "path": "/srv/api",
+      "branch": "main",
+      "compose_service": "api",
+      "pull_base_images": false,
+      "health_urls": [
+        "https://api.example.com/healthz"
+      ]
+    }
+  ]
+}

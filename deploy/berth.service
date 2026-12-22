@@ -1,0 +1,23 @@
+[Unit]
+Description=Berth — Tailscale-only Server Deployment Dashboard
+After=network-online.target docker.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Set User/Group to the account that owns your repo folders and can run `docker compose`.
+# If your repos and SSH deploy keys live under a non-root user (recommended), change root below.
+User=root
+Group=root
+ExecStart=/usr/local/bin/berth -config /etc/berth/config.json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Keep Berth itself lightweight on a 1 GB droplet.
+MemoryHigh=64M
+MemoryMax=128M
+Environment=HOME=/root
+
+[Install]
+WantedBy=multi-user.target

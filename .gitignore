@@ -1,0 +1,6 @@
+.gocache/
+.testtmp/
+dist/
+data/
+config.json
+*.exe

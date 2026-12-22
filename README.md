@@ -30,13 +30,16 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:9090` on the server, or use `tailscale serve 9090` to open it from your other devices.
 
-- Berth sees only `/srv` and `/var/www`. If your projects are in another folder, put it in a `.env` file next to `compose.yaml` and run `docker compose up -d` again:
+- Berth can see projects in `/home`, `/srv`, `/opt` and `/var/www`. To add another folder, make a `compose.override.yaml` file (git ignores it) and run `docker compose up -d` again:
 
-  ```sh
-  echo "PROJECTS_DIR=$HOME/Projects" > .env
+  ```yaml
+  services:
+    berth:
+      volumes:
+        - /data/apps:/data/apps
   ```
 
-  The folder is mounted at the same path in the container, so compose bind mounts keep working.
+  Always use the same path on both sides, so compose bind mounts keep working.
 - The container uses the host Docker socket, so it has root access to the host. Do not open port 9090 to the internet.
 - For private repos, add an SSH key or a credential helper inside the container.
 - Config and deploy history are kept in the `berth-data` volume.

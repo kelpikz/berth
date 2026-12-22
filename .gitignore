@@ -5,4 +5,4 @@ data/
 config.json
 *.exe
 projects/
-.env
+compose.override.yaml

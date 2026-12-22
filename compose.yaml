@@ -8,8 +8,12 @@ services:
     volumes:
       - berth-data:/var/lib/berth
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${PROJECTS_DIR:-/srv}:${PROJECTS_DIR:-/srv}
-      - ${WWW_DIR:-/var/www}:${WWW_DIR:-/var/www}
+      # Project folders are mounted at the same path as on the host,
+      # so compose bind mounts in your apps keep working.
+      - /home:/home
+      - /srv:/srv
+      - /opt:/opt
+      - /var/www:/var/www
 
 volumes:
   berth-data:

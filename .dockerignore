@@ -1,0 +1,8 @@
+.git
+data
+dist
+*.exe
+config.json
+.gocache
+.testtmp
+projects

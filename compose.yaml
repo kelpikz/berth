@@ -1,0 +1,15 @@
+services:
+  berth:
+    build: .
+    image: berth:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - berth-data:/var/lib/berth
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${PROJECTS_DIR:-/srv}:/srv
+      - ${WWW_DIR:-/var/www}:/var/www
+
+volumes:
+  berth-data:

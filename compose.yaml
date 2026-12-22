@@ -3,6 +3,9 @@ services:
     build: .
     image: berth:local
     restart: unless-stopped
+    environment:
+      # Makes ~ in the folder browser your home folder on the host.
+      HOME: ${HOME}
     ports:
       - "127.0.0.1:9090:9090"
     volumes:

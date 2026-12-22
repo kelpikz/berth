@@ -8,8 +8,8 @@ services:
     volumes:
       - berth-data:/var/lib/berth
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${PROJECTS_DIR:-/srv}:/srv
-      - ${WWW_DIR:-/var/www}:/var/www
+      - ${PROJECTS_DIR:-/srv}:${PROJECTS_DIR:-/srv}
+      - ${WWW_DIR:-/var/www}:${WWW_DIR:-/var/www}
 
 volumes:
   berth-data:

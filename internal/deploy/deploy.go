@@ -56,6 +56,9 @@ type Record struct {
 	NewSHA     string     `json:"new_sha,omitempty"`
 	Error      string     `json:"error,omitempty"`
 	Logs       []LogLine  `json:"logs,omitempty"`
+
+	// FromContainer is set when Berth updates itself.
+	FromContainer string `json:"from_container,omitempty"`
 }
 
 type Summary struct {
@@ -269,7 +272,7 @@ func (m *Manager) RunCleanup(ctx context.Context, trigger string) (cleanup.Resul
 	m.lastCleanup = &resCopy
 	m.prependHistoryLocked(finished)
 	m.mu.Unlock()
-	m.saveHistory()
+	_ = m.saveHistory()
 	return res, nil
 }
 
@@ -337,7 +340,7 @@ func (m *Manager) execute(parentCtx context.Context, app config.AppConfig, run *
 	m.active = nil
 	m.prependHistoryLocked(finished)
 	m.mu.Unlock()
-	m.saveHistory()
+	_ = m.saveHistory()
 
 	if onDone != nil {
 		onDone(app.ID)
@@ -446,7 +449,16 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 	if app.ComposeService != "" {
 		upArgs = append(upArgs, app.ComposeService)
 	}
-	if err := streamCommand(ctx, app.Path, nil, run.appendLine, "docker", upArgs...); err != nil {
+	self, err := isSelf(ctx, app.Path, app.ComposeService)
+	if err != nil {
+		return err
+	}
+	if self {
+		err = m.updateSelf(ctx, app.Path, run, upArgs)
+	} else {
+		err = streamCommand(ctx, app.Path, nil, run.appendLine, "docker", upArgs...)
+	}
+	if err != nil {
 		return fmt.Errorf("docker compose up failed: %w", err)
 	}
 
@@ -587,22 +599,27 @@ func (m *Manager) loadHistory() {
 		records = records[:maxHistoryRecords]
 	}
 	m.history = records
+	if len(records) > 0 && records[0].Status == StatusRunning {
+		finishInterrupted(&records[0], selfContainerID(), time.Now().UTC())
+		_ = m.saveHistory()
+	}
 }
 
-func (m *Manager) saveHistory() {
+// saveHistory writes the history to disk, with any extra records first.
+func (m *Manager) saveHistory(extra ...Record) error {
 	m.mu.Lock()
-	snapshot := append([]Record(nil), m.history...)
+	snapshot := append(extra, m.history...)
 	m.mu.Unlock()
 
 	raw, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
-		return
+		return err
 	}
 	tmp := m.historyPath() + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return
+		return err
 	}
-	_ = os.Rename(tmp, m.historyPath())
+	return os.Rename(tmp, m.historyPath())
 }
 
 func toSummary(r Record) Summary {

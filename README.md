@@ -44,6 +44,19 @@ Open `http://127.0.0.1:9090` on the server, or use `tailscale serve 9090` to ope
 - For private GitHub repos, run `gh auth login` on the server as your normal user. Berth uses the same login from your home folder (it must be in `/home`).
 - Config and deploy history are kept in the `berth-data` volume.
 
+### Update Berth with Berth
+
+Add the Berth folder as a project, with `http://127.0.0.1:9090/healthz` as the health URL. Then push your changes and click **Redeploy**.
+
+Berth stops for a few seconds while a helper container replaces it. If the new version does not start, fix it on the server:
+
+```sh
+git checkout <last-good-commit>
+docker compose up -d --build
+```
+
+Run `git checkout main` before the next deploy, because Berth only deploys from the configured branch.
+
 ## Build for Linux VPS
 
 ```sh

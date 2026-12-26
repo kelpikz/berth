@@ -777,6 +777,9 @@
     activeStream = es;
 
     es.addEventListener("meta", (e) => {
+      // The server sends all logs again after a reconnect.
+      drawerLogLines = [];
+      $("drawer-logs").replaceChildren();
       try { setDrawerMeta(JSON.parse(e.data)); } catch {}
     });
     es.addEventListener("log", (e) => {
@@ -791,7 +794,12 @@
       loadState();
     });
     es.onerror = () => {
-      if (es.readyState === EventSource.CLOSED) loadState();
+      if (es.readyState !== EventSource.CLOSED) return;
+      loadState();
+      // The proxy returns an error while Berth restarts, so try again.
+      setTimeout(() => {
+        if (currentDrawerID === id && activeStream === es) openDeployDrawer(id, title);
+      }, 2000);
     };
   }
 

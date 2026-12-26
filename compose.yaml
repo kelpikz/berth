@@ -3,6 +3,8 @@ services:
     build: .
     image: berth:local
     restart: unless-stopped
+    # Removes dead git and docker processes. Without it they fill the process limit.
+    init: true
     environment:
       # Makes ~ in the folder browser your home folder on the host.
       HOME: ${HOME}

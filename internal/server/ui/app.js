@@ -773,10 +773,15 @@
     $("drawer-backdrop").classList.remove("hidden");
     $("log-drawer").classList.remove("hidden");
 
+    connectStream(id, 0);
+  }
+
+  function connectStream(id, retries) {
     const es = new EventSource(`/api/deploys/${encodeURIComponent(id)}/stream`);
     activeStream = es;
 
     es.addEventListener("meta", (e) => {
+      retries = 0;
       // The server sends all logs again after a reconnect.
       drawerLogLines = [];
       $("drawer-logs").replaceChildren();
@@ -795,10 +800,15 @@
     });
     es.onerror = () => {
       if (es.readyState !== EventSource.CLOSED) return;
-      loadState();
-      // The proxy returns an error while Berth restarts, so try again.
+      // The proxy returns an error while Berth restarts, so try for one minute.
+      if (retries >= 30) {
+        closeStream();
+        $("drawer-status").replaceWith(Object.assign(status("bad", "disconnected"), { id: "drawer-status" }));
+        loadState();
+        return;
+      }
       setTimeout(() => {
-        if (currentDrawerID === id && activeStream === es) openDeployDrawer(id, title);
+        if (activeStream === es) connectStream(id, retries + 1);
       }, 2000);
     };
   }

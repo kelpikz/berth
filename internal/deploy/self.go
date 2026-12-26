@@ -2,14 +2,15 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
-)
 
-const selfUpdateContainer = "berth-self-update"
+	"berth/internal/gitops"
+)
 
 // selfContainerID returns the short ID of the container Berth runs in.
 // Docker uses it as the hostname. Outside Docker it matches no container.
@@ -37,13 +38,24 @@ func isSelf(ctx context.Context, dir, service string) (bool, error) {
 	if service != "" {
 		args = append(args, service)
 	}
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
+	out, err := dockerOutput(ctx, dir, args...)
 	if err != nil {
 		return false, fmt.Errorf("docker compose ps: %w", err)
 	}
-	return containsContainer(string(out), selfContainerID()), nil
+	return containsContainer(out, selfContainerID()), nil
+}
+
+func dockerOutput(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
+			return "", errors.New(msg)
+		}
+	}
+	return strings.TrimSpace(string(out)), err
 }
 
 // updateSelf runs "docker compose up" in a helper container. Compose stops the
@@ -51,39 +63,53 @@ func isSelf(ctx context.Context, dir, service string) (bool, error) {
 // inside it. When Berth is replaced, this function never returns.
 func (m *Manager) updateSelf(ctx context.Context, dir string, run *activeRun, upArgs []string) error {
 	self := selfContainerID()
-	out, err := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.Image}}", self).Output()
+	image, err := dockerOutput(ctx, dir, "inspect", "-f", "{{.Image}}", self)
 	if err != nil {
 		return fmt.Errorf("inspect own container: %w", err)
 	}
-	image := strings.TrimSpace(string(out))
 
 	run.appendLine("==> Berth will now restart to finish its own update...")
 	run.mu.Lock()
 	run.rec.FromContainer = self
+	run.rec.RepoPath = dir
+	id := run.rec.ID
 	run.mu.Unlock()
 	if err := m.saveHistory(run.snapshot()); err != nil {
 		return fmt.Errorf("save deploy record: %w", err)
 	}
 
+	// Without --sig-proxy=false, a signal to this process could stop the helper.
 	args := []string{
-		"run", "--rm", "--name", selfUpdateContainer,
+		"run", "--rm", "--sig-proxy=false", "--name", "berth-self-update-" + id,
 		"--volumes-from", self, "-e", "HOME", "-w", dir,
 		"--entrypoint", "docker", image,
 	}
 	return streamCommand(ctx, dir, nil, run.appendLine, "docker", append(args, upArgs...)...)
 }
 
+// currentHead returns the HEAD commit of the repo, or "" if it cannot be read.
+func currentHead(repoPath string) string {
+	if repoPath == "" {
+		return ""
+	}
+	head, _ := gitops.CurrentSHA(context.Background(), repoPath)
+	return head
+}
+
 // finishInterrupted completes a self-update record left running by the
-// previous Berth process. A new container ID means the update worked.
-func finishInterrupted(rec *Record, self string, now time.Time) {
-	if rec.Status != StatusRunning {
-		return
+// previous Berth process. The update worked if this is a new container and
+// the repo is still at the deployed commit (it is not after a manual rollback).
+func finishInterrupted(rec *Record, self, head string, now time.Time) {
+	switch {
+	case rec.FromContainer == "" || self == "" || rec.FromContainer == self:
+		rec.Error = "Berth restarted before the update finished"
+	case rec.NewSHA == "" || shortSHA(head) != rec.NewSHA:
+		rec.Error = "Berth started from a different commit"
 	}
 	text := "==> DEPLOY SUCCEEDED: new Berth container is running"
 	rec.Status = StatusSucceeded
-	if rec.FromContainer == self {
+	if rec.Error != "" {
 		rec.Status = StatusFailed
-		rec.Error = "Berth restarted before the update finished"
 		text = "==> DEPLOY FAILED: " + rec.Error
 	}
 	rec.FinishedAt = &now

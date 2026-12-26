@@ -57,8 +57,9 @@ type Record struct {
 	Error      string     `json:"error,omitempty"`
 	Logs       []LogLine  `json:"logs,omitempty"`
 
-	// FromContainer is set when Berth updates itself.
+	// These are set when Berth updates itself.
 	FromContainer string `json:"from_container,omitempty"`
+	RepoPath      string `json:"repo_path,omitempty"`
 }
 
 type Summary struct {
@@ -143,6 +144,7 @@ func (r *activeRun) finish(status, errMsg string) Record {
 }
 
 type Manager struct {
+	saveMu      sync.Mutex // Held while history.json is written.
 	mu          sync.Mutex
 	active      *activeRun
 	history     []Record
@@ -600,13 +602,16 @@ func (m *Manager) loadHistory() {
 	}
 	m.history = records
 	if len(records) > 0 && records[0].Status == StatusRunning {
-		finishInterrupted(&records[0], selfContainerID(), time.Now().UTC())
+		rec := &records[0]
+		finishInterrupted(rec, selfContainerID(), currentHead(rec.RepoPath), time.Now().UTC())
 		_ = m.saveHistory()
 	}
 }
 
 // saveHistory writes the history to disk, with any extra records first.
 func (m *Manager) saveHistory(extra ...Record) error {
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
 	m.mu.Lock()
 	snapshot := append(extra, m.history...)
 	m.mu.Unlock()

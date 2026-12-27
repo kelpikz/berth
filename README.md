@@ -42,6 +42,8 @@ Open `http://127.0.0.1:9090` on the server, or use `tailscale serve 9090` to ope
   Always use the same path on both sides, so compose bind mounts keep working.
 - The container uses the host Docker socket, so it has root access to the host. Do not open port 9090 to the internet.
 - For private GitHub repos, run `gh auth login` on the server as your normal user. Berth uses the same login from your home folder (it must be in `/home`).
+- Run `docker compose` as your normal user, not with `sudo`. With `sudo`, Berth gets the wrong home folder and cannot find your `gh` login.
+- Berth does not use your own `docker login`. For private images, run `docker compose exec berth docker login`.
 - Config and deploy history are kept in the `berth-data` volume.
 
 ### Update Berth with Berth

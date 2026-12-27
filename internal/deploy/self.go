@@ -81,7 +81,7 @@ func (m *Manager) updateSelf(ctx context.Context, dir string, run *activeRun, up
 	// Without --sig-proxy=false, a signal to this process could stop the helper.
 	args := []string{
 		"run", "--rm", "--sig-proxy=false", "--name", "berth-self-update-" + id,
-		"--volumes-from", self, "-e", "HOME", "-w", dir,
+		"--volumes-from", self, "-e", "HOME", "-e", "DOCKER_CONFIG", "-w", dir,
 		"--entrypoint", "docker", image,
 	}
 	return streamCommand(ctx, dir, nil, run.appendLine, "docker", append(args, upArgs...)...)

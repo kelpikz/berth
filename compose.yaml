@@ -8,6 +8,8 @@ services:
     environment:
       # Makes ~ in the folder browser your home folder on the host.
       HOME: ${HOME}
+      # Keeps root-owned Docker files out of your home folder.
+      DOCKER_CONFIG: /var/lib/berth/.docker
     ports:
       - "127.0.0.1:9090:9090"
     volumes:

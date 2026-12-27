@@ -63,7 +63,8 @@ func dockerOutput(ctx context.Context, dir string, args ...string) (string, erro
 // inside it. When Berth is replaced, this function never returns.
 func (m *Manager) updateSelf(ctx context.Context, dir string, run *activeRun, upArgs []string) error {
 	self := selfContainerID()
-	image, err := dockerOutput(ctx, dir, "inspect", "-f", "{{.Image}}", self)
+	// Use the image name, not its ID: Docker can drop the old image after a build.
+	image, err := dockerOutput(ctx, dir, "inspect", "-f", "{{.Config.Image}}", self)
 	if err != nil {
 		return fmt.Errorf("inspect own container: %w", err)
 	}

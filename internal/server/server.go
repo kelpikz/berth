@@ -31,6 +31,9 @@ type AppState struct {
 	Config config.AppConfig  `json:"config"`
 	Sync   gitops.SyncStatus `json:"sync"`
 	Health health.Report     `json:"health"`
+
+	// LiveCommit is the running commit, or nil if it is unknown.
+	LiveCommit *gitops.Commit `json:"live_commit,omitempty"`
 }
 
 type StateResponse struct {
@@ -51,6 +54,7 @@ type Server struct {
 	cfg     config.Config
 	syncs   map[string]gitops.SyncStatus
 	healths map[string]health.Report
+	lives   map[string]*gitops.Commit
 	sys     sysinfo.Snapshot
 
 	pollMu sync.Mutex // Sequential polling so git/docker checks never pile up on 1 GB RAM.
@@ -65,6 +69,7 @@ func New(cfg config.Config, cfgPath string, mgr *deploy.Manager) *Server {
 		deploys: mgr,
 		syncs:   make(map[string]gitops.SyncStatus, len(cfg.Apps)),
 		healths: make(map[string]health.Report, len(cfg.Apps)),
+		lives:   make(map[string]*gitops.Commit, len(cfg.Apps)),
 		mux:     http.NewServeMux(),
 	}
 	s.routes()
@@ -181,7 +186,43 @@ func (s *Server) RefreshAll(ctx context.Context, doSync, doHealth bool) {
 			s.healths[app.ID] = rep
 			s.mu.Unlock()
 		}
+		s.refreshLive(ctx, app)
 	}
+}
+
+// refreshLive finds the commit that the app runs now.
+func (s *Server) refreshLive(ctx context.Context, app config.AppConfig) {
+	s.mu.RLock()
+	containers := s.healths[app.ID].Containers
+	local := s.syncs[app.ID].LocalCommit
+	s.mu.RUnlock()
+
+	live := local // Static sites are served from the folder itself.
+	if app.Type == config.AppTypeCompose {
+		live = nil
+		if t := liveSince(containers, s.deploys.LastSuccess(app)); !t.IsZero() {
+			live = gitops.CommitAt(ctx, app.Path, t)
+		}
+	}
+	s.mu.Lock()
+	s.lives[app.ID] = live
+	s.mu.Unlock()
+}
+
+// liveSince returns the last time the running containers were known to match
+// the checked out commit, or zero if none run. A deploy that does not change the image keeps the old
+// container, so the last successful deploy also counts.
+func liveSince(containers []health.ContainerStatus, lastSuccess time.Time) time.Time {
+	var newest time.Time
+	for _, c := range containers {
+		if strings.EqualFold(c.State, "running") && c.CreatedAt.After(newest) {
+			newest = c.CreatedAt
+		}
+	}
+	if !newest.IsZero() && lastSuccess.After(newest) {
+		return lastSuccess
+	}
+	return newest
 }
 
 func (s *Server) RefreshApp(ctx context.Context, appID string) {
@@ -201,6 +242,7 @@ func (s *Server) RefreshApp(ctx context.Context, appID string) {
 	s.healths[app.ID] = rep
 	s.sys = sys
 	s.mu.Unlock()
+	s.refreshLive(ctx, app)
 }
 
 func (s *Server) RefreshSysInfo(ctx context.Context) {
@@ -264,6 +306,8 @@ func (s *Server) snapshotState() StateResponse {
 			Config: app,
 			Sync:   s.syncs[app.ID],
 			Health: s.healths[app.ID],
+
+			LiveCommit: s.lives[app.ID],
 		})
 	}
 	sys := s.sys
@@ -442,6 +486,7 @@ func (s *Server) handleDeleteApp(w http.ResponseWriter, r *http.Request) {
 	s.cfg = nextCfg
 	delete(s.syncs, id)
 	delete(s.healths, id)
+	delete(s.lives, id)
 	s.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, s.snapshotState())

@@ -26,6 +26,8 @@ type ContainerStatus struct {
 	State   string `json:"state"`
 	Health  string `json:"health,omitempty"`
 	Status  string `json:"status"`
+
+	CreatedAt time.Time `json:"created_at,omitzero"`
 }
 
 type HTTPCheck struct {
@@ -198,6 +200,8 @@ type composePSRow struct {
 	State   string `json:"State"`
 	Health  string `json:"Health"`
 	Status  string `json:"Status"`
+
+	CreatedAt string `json:"CreatedAt"`
 }
 
 // ParseComposePS supports both Compose v2.21+ NDJSON and older JSON-array output.
@@ -234,9 +238,22 @@ func ParseComposePS(raw []byte, serviceFilter string) []ContainerStatus {
 			State:   r.State,
 			Health:  r.Health,
 			Status:  r.Status,
+
+			CreatedAt: parseCreatedAt(r.CreatedAt),
 		})
 	}
 	return out
+}
+
+// parseCreatedAt reads a time such as "2026-12-27 07:55:54 +0000 UTC". It
+// ignores the zone name, which has many forms. It returns zero if it fails.
+func parseCreatedAt(s string) time.Time {
+	fields := strings.Fields(s)
+	if len(fields) < 3 {
+		return time.Time{}
+	}
+	t, _ := time.Parse("2006-01-02 15:04:05 -0700", strings.Join(fields[:3], " "))
+	return t
 }
 
 type checkError struct{ msg string }

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"berth/internal/config"
 )
@@ -16,6 +17,18 @@ func TestParseComposePS_NDJSONAndArray(t *testing.T) {
 	filtered := ParseComposePS(ndjson, "api")
 	if len(filtered) != 1 || filtered[0].Service != "api" || filtered[0].Health != "healthy" {
 		t.Fatalf("unexpected filtered NDJSON result: %+v", filtered)
+	}
+
+	for raw, want := range map[string]time.Time{
+		"2026-12-27 07:55:54 +0000 UTC":                 time.Date(2026, 12, 27, 7, 55, 54, 0, time.UTC),
+		"2026-12-27 13:25:54 +0530 India Standard Time": time.Date(2026, 12, 27, 7, 55, 54, 0, time.UTC),
+		"2026-12-27 13:40:54 +0545 +0545":               time.Date(2026, 12, 27, 7, 55, 54, 0, time.UTC),
+		"":                                              {},
+	} {
+		got := ParseComposePS([]byte(`{"Name":"api","CreatedAt":"`+raw+`"}`), "")
+		if len(got) != 1 || !got[0].CreatedAt.Equal(want) {
+			t.Errorf("CreatedAt %q: got %+v, want %s", raw, got, want)
+		}
 	}
 
 	arr := []byte(`[{"Name":"files-files-1","Service":"files","State":"running","Health":"","Status":"Up 10 minutes"}]`)

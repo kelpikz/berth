@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func mustRun(t *testing.T, dir string, name string, args ...string) {
@@ -99,5 +100,33 @@ func TestCheckSyncAndGuards(t *testing.T) {
 	}
 	if _, err := PreflightPull(ctx, serverDir, "main"); err == nil {
 		t.Fatal("expected PreflightPull to fail on branch mismatch")
+	}
+}
+
+func TestCommitAt(t *testing.T) {
+	_, serverDir, devDir := setupTestRepos(t)
+	ctx := context.Background()
+	mustRun(t, devDir, "git", "commit", "--allow-empty", "-m", "second version")
+	mustRun(t, devDir, "git", "push", "origin", "main")
+
+	// Git uses this date for the reflog entry of the pull.
+	pulled := time.Now().Add(time.Hour).Truncate(time.Second)
+	t.Setenv("GIT_COMMITTER_DATE", pulled.Format(time.RFC3339))
+	mustRun(t, serverDir, "git", "pull", "--ff-only", "origin", "main")
+
+	for when, want := range map[time.Time]string{
+		pulled.Add(-time.Second): "initial version",
+		pulled:                   "second version",
+		pulled.Add(time.Minute):  "second version",
+	} {
+		if c := CommitAt(ctx, serverDir, when); c == nil || c.Subject != want {
+			t.Errorf("CommitAt(%s) = %+v, want %q", when, c, want)
+		}
+	}
+	if c := CommitAt(ctx, serverDir, pulled.Add(-24*time.Hour)); c != nil {
+		t.Errorf("CommitAt before the clone = %+v, want nil", c)
+	}
+	if c := CommitAt(ctx, t.TempDir(), pulled); c != nil {
+		t.Errorf("CommitAt outside a repo = %+v, want nil", c)
 	}
 }

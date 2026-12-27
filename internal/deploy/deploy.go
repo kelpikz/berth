@@ -57,9 +57,11 @@ type Record struct {
 	Error      string     `json:"error,omitempty"`
 	Logs       []LogLine  `json:"logs,omitempty"`
 
-	// These are set when Berth updates itself.
+	RepoPath       string `json:"repo_path,omitempty"`
+	ComposeService string `json:"compose_service,omitempty"`
+
+	// FromContainer is set when Berth updates itself.
 	FromContainer string `json:"from_container,omitempty"`
-	RepoPath      string `json:"repo_path,omitempty"`
 }
 
 type Summary struct {
@@ -200,6 +202,20 @@ func (m *Manager) History() []Summary {
 	return out
 }
 
+// LastSuccess returns when the last successful deploy of the app finished.
+// It ignores deploys from before the app got its current settings.
+func (m *Manager) LastSuccess(app config.AppConfig) time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.history {
+		if r.AppID == app.ID && r.AppType == app.Type && r.RepoPath == app.Path && r.ComposeService == app.ComposeService &&
+			r.Status == StatusSucceeded && r.FinishedAt != nil {
+			return *r.FinishedAt
+		}
+	}
+	return time.Time{}
+}
+
 func (m *Manager) GetRecord(id string) (Record, bool) {
 	m.mu.Lock()
 	a := m.active
@@ -294,6 +310,9 @@ func (m *Manager) Start(ctx context.Context, app config.AppConfig, onDone func(a
 			AppType:   app.Type,
 			Status:    StatusRunning,
 			StartedAt: time.Now().UTC(),
+
+			RepoPath:       app.Path,
+			ComposeService: app.ComposeService,
 		},
 		subs: make(map[chan LogLine]struct{}),
 		done: make(chan struct{}),

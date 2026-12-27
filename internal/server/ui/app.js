@@ -227,8 +227,17 @@
         el("div", { className: "info-k" }, label),
         el("div", { className: "info-v" }, ...value));
 
-      if (sync.local_commit) {
-        row("Live", commitLine(sync.local_commit.short_sha, sync.local_commit.subject));
+      const live = item.live_commit;
+      const local = sync.local_commit;
+      if (live) {
+        const value = [commitLine(live.short_sha, live.subject)];
+        if (local && local.sha !== live.sha) {
+          value.push(status("warn", `Not running yet: ${local.short_sha} ${local.subject}`));
+        }
+        row("Live", ...value);
+      } else if (local) {
+        // The running version is unknown, so this is only the code in the folder.
+        row("Code", commitLine(local.short_sha, local.subject));
       } else {
         row("Path", el("div", { className: "commit" }, el("span", { className: "subject mono", title: cfg.path }, cfg.path)));
       }

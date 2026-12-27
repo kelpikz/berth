@@ -72,7 +72,6 @@ func (m *Manager) updateSelf(ctx context.Context, dir string, run *activeRun, up
 	run.appendLine("==> Berth will now restart to finish its own update...")
 	run.mu.Lock()
 	run.rec.FromContainer = self
-	run.rec.RepoPath = dir
 	id := run.rec.ID
 	run.mu.Unlock()
 	if err := m.saveHistory(run.snapshot()); err != nil {

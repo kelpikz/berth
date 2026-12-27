@@ -165,6 +165,25 @@ func Check(ctx context.Context, repoPath, remote, branch string) SyncStatus {
 	return status
 }
 
+// CommitAt returns the commit that was checked out in the repo at time t, or
+// nil if it is unknown. It reads the local reflog itself, because HEAD@{time}
+// returns a wrong commit when the reflog does not go back that far.
+func CommitAt(ctx context.Context, repoPath string, t time.Time) *Commit {
+	out, err := runGit(ctx, repoPath, 10*time.Second, "log", "-g", "--date=unix", "--format=%gd %H\x1f%h\x1f%s\x1f%cI\x1f%an", "HEAD")
+	if err != nil {
+		return nil
+	}
+	// Lines are newest first: "HEAD@{<unix time>} <commit>".
+	for _, line := range strings.Split(out, "\n") {
+		ref, commit, _ := strings.Cut(line, " ")
+		sec, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(ref, "HEAD@{"), "}"), 10, 64)
+		if err == nil && sec <= t.Unix() {
+			return parseCommitLine(commit)
+		}
+	}
+	return nil
+}
+
 // PreflightPull checks that the repo is on the target branch and has no tracked modifications.
 func PreflightPull(ctx context.Context, repoPath, branch string) (string, error) {
 	currBranch, err := runGit(ctx, repoPath, 10*time.Second, "rev-parse", "--abbrev-ref", "HEAD")

@@ -14,10 +14,10 @@ import (
 )
 
 var (
-	// envErrorRe matches a Compose error about a bad line in an env file.
-	envErrorRe = regexp.MustCompile(`(?m)^failed to read (.+?): line (\d+):`)
+	// envErrorRe matches a Compose error about an env file. Some have no line number.
+	envErrorRe = regexp.MustCompile(`(?m)^failed to read ((?:/|[A-Za-z]:\\).+?): (?:line (\d+):)?`)
 	// warningRe matches the warning formats of different Compose versions.
-	warningRe = regexp.MustCompile(`^(\x1b\[[0-9;]*m)*(time=.* level=|WARN)|variable is not set`)
+	warningRe = regexp.MustCompile(`^(\x1b\[[0-9;]*m)*(time=.* level=|WARN(\x1b\[[0-9;]*m)*\[\d+\]|WARNING: The .* variable is not set)`)
 	// safeArgRe matches arguments that need no quotes in a shell.
 	safeArgRe = regexp.MustCompile(`^[A-Za-z0-9._/:=-]+$`)
 )
@@ -50,7 +50,10 @@ func OutputFor(ctx context.Context, dir string, args, show []string) (string, er
 	}
 	where := ""
 	if m := envErrorRe.FindStringSubmatch(stderr.String()); m != nil {
-		where = " near line " + m[2] + " of " + filepath.Base(m[1])
+		where = " in " + filepath.Base(m[1])
+		if m[2] != "" {
+			where = " near line " + m[2] + " of " + filepath.Base(m[1])
+		}
 	}
 	return "", fmt.Errorf("%s failed%s. Berth hides the details because they can contain secrets. To see them, run this on the server: %s",
 		name, where, ServerCommand(dir, show...))
@@ -74,11 +77,13 @@ func quote(s string) string {
 
 // HideCompose wraps emit and removes Compose's own warnings and env file errors
 // from build output. A "$" in a password makes Compose print the text after it
-// as the name of a missing variable.
+// as the name of a missing variable. An env file error can contain a carriage
+// return, which splits it in two, so everything after it is also removed.
 func HideCompose(emit func(string)) func(string) {
-	told := false
+	told, stopped := false, false
 	return func(line string) {
-		if !warningRe.MatchString(line) && !envErrorRe.MatchString(line) {
+		stopped = stopped || envErrorRe.MatchString(line)
+		if !stopped && !warningRe.MatchString(line) {
 			emit(line)
 			return
 		}

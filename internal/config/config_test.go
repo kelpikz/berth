@@ -82,6 +82,10 @@ func TestConfigValidationErrors(t *testing.T) {
 			},
 		},
 		{
+			name: "url in allowed hosts",
+			cfg:  Config{AllowedHosts: []string{"https://berth.home"}},
+		},
+		{
 			name: "poll too short",
 			cfg: Config{
 				PollIntervalSeconds: 5,

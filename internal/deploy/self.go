@@ -2,13 +2,12 @@ package deploy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
+	"berth/internal/docker"
 	"berth/internal/gitops"
 )
 
@@ -38,24 +37,11 @@ func isSelf(ctx context.Context, dir, service string) (bool, error) {
 	if service != "" {
 		args = append(args, service)
 	}
-	out, err := dockerOutput(ctx, dir, args...)
+	out, err := docker.Output(ctx, dir, args...)
 	if err != nil {
-		return false, fmt.Errorf("docker compose ps: %w", err)
+		return false, err
 	}
 	return containsContainer(out, selfContainerID()), nil
-}
-
-func dockerOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
-			return "", errors.New(msg)
-		}
-	}
-	return strings.TrimSpace(string(out)), err
 }
 
 // updateSelf runs "docker compose up" in a helper container. Compose stops the
@@ -64,7 +50,7 @@ func dockerOutput(ctx context.Context, dir string, args ...string) (string, erro
 func (m *Manager) updateSelf(ctx context.Context, dir string, run *activeRun, upArgs []string) error {
 	self := selfContainerID()
 	// Use the image name, not its ID: Docker can drop the old image after a build.
-	image, err := dockerOutput(ctx, dir, "inspect", "-f", "{{.Config.Image}}", self)
+	image, err := docker.Output(ctx, dir, "inspect", "-f", "{{.Config.Image}}", self)
 	if err != nil {
 		return fmt.Errorf("inspect own container: %w", err)
 	}
@@ -84,7 +70,10 @@ func (m *Manager) updateSelf(ctx context.Context, dir string, run *activeRun, up
 		"--volumes-from", self, "-e", "HOME", "-e", "DOCKER_CONFIG", "-w", dir,
 		"--entrypoint", "docker", image,
 	}
-	return streamCommand(ctx, dir, nil, run.appendLine, "docker", append(args, upArgs...)...)
+	args = append(args, upArgs...)
+	run.appendLine("$ docker " + strings.Join(args, " "))
+	_, err = docker.OutputFor(ctx, dir, args, upArgs)
+	return err
 }
 
 // currentHead returns the HEAD commit of the repo, or "" if it cannot be read.

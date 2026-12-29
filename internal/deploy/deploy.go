@@ -18,6 +18,7 @@ import (
 
 	"berth/internal/cleanup"
 	"berth/internal/config"
+	"berth/internal/docker"
 	"berth/internal/gitops"
 	"berth/internal/health"
 	"berth/internal/sysinfo"
@@ -36,6 +37,9 @@ const (
 	maxHistoryRecords = 50
 	maxLogLinesPerRun = 1500
 )
+
+// healthRetryDelay is a variable so that tests can make it shorter.
+var healthRetryDelay = 2 * time.Second
 
 type LogLine struct {
 	Seq  int       `json:"seq"`
@@ -449,8 +453,12 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 	}
 
 	// Validate compose config and .env before spending RAM on a build.
-	if err := streamCommand(ctx, app.Path, nil, run.appendLine, "docker", "compose", "config", "--quiet"); err != nil {
-		return fmt.Errorf("docker compose config validation failed: %w", err)
+	configArgs := []string{"compose", "config", "--quiet"}
+	if app.ComposeService != "" {
+		configArgs = append(configArgs, app.ComposeService)
+	}
+	if err := runDocker(ctx, app.Path, run, configArgs...); err != nil {
+		return err
 	}
 
 	// Build image (with nice -n 10 on Linux so live sites stay responsive).
@@ -461,7 +469,7 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 	if app.ComposeService != "" {
 		buildArgs = append(buildArgs, app.ComposeService)
 	}
-	if err := streamNiceCommand(ctx, app.Path, nil, run.appendLine, "docker", buildArgs...); err != nil {
+	if err := streamNiceCommand(ctx, app.Path, nil, docker.HideCompose(run.appendLine), "docker", buildArgs...); err != nil {
 		return fmt.Errorf("docker compose build failed: %w", err)
 	}
 
@@ -477,10 +485,10 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 	if self {
 		err = m.updateSelf(ctx, app.Path, run, upArgs)
 	} else {
-		err = streamCommand(ctx, app.Path, nil, run.appendLine, "docker", upArgs...)
+		err = runDocker(ctx, app.Path, run, upArgs...)
 	}
 	if err != nil {
-		return fmt.Errorf("docker compose up failed: %w", err)
+		return err
 	}
 
 	// Post-deploy health verification loop (up to ~16s).
@@ -491,7 +499,7 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(2 * time.Second):
+			case <-time.After(healthRetryDelay):
 			}
 		}
 		lastRep = health.Check(ctx, app)
@@ -515,12 +523,13 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 	}
 
 	if lastRep.Overall != health.OverallHealthy {
-		run.appendLine("==> Container/HTTP not healthy; tailing recent container logs:")
+		// Do not save container logs here: an app can print its secrets when it stops.
 		logArgs := []string{"compose", "logs", "--tail=30", "--no-color"}
 		if app.ComposeService != "" {
 			logArgs = append(logArgs, app.ComposeService)
 		}
-		_ = streamCommand(ctx, app.Path, nil, run.appendLine, "docker", logArgs...)
+		run.appendLine("==> The app is not healthy. To read its logs, run this on the server:")
+		run.appendLine("    " + docker.ServerCommand(app.Path, logArgs...))
 		return fmt.Errorf("post-deploy health is %s", lastRep.Overall)
 	}
 
@@ -537,6 +546,14 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 	}
 
 	return nil
+}
+
+// runDocker runs a docker command whose output can contain secrets. The deploy
+// log shows only the command itself.
+func runDocker(ctx context.Context, dir string, run *activeRun, args ...string) error {
+	run.appendLine("$ docker " + strings.Join(args, " "))
+	_, err := docker.Output(ctx, dir, args...)
+	return err
 }
 
 func streamNiceCommand(ctx context.Context, dir string, env []string, emit func(string), name string, args ...string) error {

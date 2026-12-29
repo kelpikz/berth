@@ -9,6 +9,15 @@ A tiny, zero-dependency Go deployment dashboard for a 1 GB VPS running Nginx + D
 - **Dual-signal health monitoring:** Combines Docker container status (`docker compose ps`) with live HTTP checks (status code + latency) for every configured endpoint.
 - **Automatic Docker cleanup:** Runs safe dangling-image pruning (`docker image prune -f`) and bounded BuildKit cache pruning (`docker builder prune -f --keep-storage=512MB`) after deploys, on a schedule, or on demand.
 - **Tailscale-only security:** Binds to `127.0.0.1:9090` by default and runs behind `tailscale serve` with zero public ports and zero Nginx changes.
+- **Secrets stay out of the logs:** Berth does not show or save raw Compose errors or app logs, because they can contain values from `.env`. It shows the command to read them on the server. Build output is saved, so do not print secrets in a build script.
+
+## Open Berth with a different name
+
+Berth opens only on `localhost`, an IP address or a `.ts.net` name. To use a different name, add it to the config file and restart Berth:
+
+```json
+"allowed_hosts": ["berth.home"]
+```
 
 ## Quick start (local)
 

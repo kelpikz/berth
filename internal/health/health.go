@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os/exec"
 	"strings"
 	"time"
 
 	"berth/internal/config"
+	"berth/internal/docker"
 )
 
 const (
@@ -178,20 +178,11 @@ func inspectCompose(ctx context.Context, dir, service string) ([]ContainerStatus
 		args = append(args, service)
 	}
 
-	cmd := exec.CommandContext(cctx, "docker", args...)
-	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, &checkError{msg: msg}
+	out, err := docker.Output(cctx, dir, args...)
+	if err != nil {
+		return nil, err
 	}
-
-	return ParseComposePS(stdout.Bytes(), service), nil
+	return ParseComposePS([]byte(out), service), nil
 }
 
 type composePSRow struct {
@@ -255,7 +246,3 @@ func parseCreatedAt(s string) time.Time {
 	t, _ := time.Parse("2006-01-02 15:04:05 -0700", strings.Join(fields[:3], " "))
 	return t
 }
-
-type checkError struct{ msg string }
-
-func (e *checkError) Error() string { return e.msg }

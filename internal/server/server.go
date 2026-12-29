@@ -98,13 +98,16 @@ func (s *Server) Handler() http.Handler {
 // check, a harmful website can point its own name at Berth and read its data.
 func (s *Server) hostAllowed(host string) bool {
 	host = hostName(host)
+	if host == "" || host == ".ts.net" {
+		return false
+	}
 	if _, err := netip.ParseAddr(host); err == nil || host == "localhost" || strings.HasSuffix(host, ".ts.net") {
 		return true
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return slices.ContainsFunc(s.cfg.AllowedHosts, func(name string) bool {
-		return host != "" && hostName(name) == host
+		return hostName(name) == host
 	})
 }
 

@@ -153,6 +153,11 @@ func (c *Config) ApplyDefaultsAndValidate() error {
 	if strings.TrimSpace(c.Listen) == "" {
 		c.Listen = "127.0.0.1:9090"
 	}
+	for _, name := range c.AllowedHosts {
+		if strings.TrimSpace(name) == "" || strings.Contains(name, "/") {
+			return fmt.Errorf("allowed_hosts: %q must be a name such as berth.home, without https://", name)
+		}
+	}
 	if strings.TrimSpace(c.DataDir) == "" {
 		c.DataDir = "./data"
 	}

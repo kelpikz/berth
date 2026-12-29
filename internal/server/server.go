@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -81,8 +84,37 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if !s.hostAllowed(r.Host) {
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error": "Berth does not allow this address. To allow it, add its name to allowed_hosts in the Berth config file and restart Berth.",
+			})
+			return
+		}
 		s.mux.ServeHTTP(w, r)
 	})
+}
+
+// hostAllowed reports whether a browser can use this Host header. Without this
+// check, a harmful website can point its own name at Berth and read its data.
+func (s *Server) hostAllowed(host string) bool {
+	host = hostName(host)
+	if _, err := netip.ParseAddr(host); err == nil || host == "localhost" || strings.HasSuffix(host, ".ts.net") {
+		return true
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.ContainsFunc(s.cfg.AllowedHosts, func(name string) bool {
+		return host != "" && hostName(name) == host
+	})
+}
+
+// hostName returns a Host header value in lower case and without the port.
+func hostName(host string) string {
+	host = strings.TrimSpace(host)
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
 }
 
 func (s *Server) appsSnapshot() []config.AppConfig {

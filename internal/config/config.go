@@ -20,7 +20,9 @@ const (
 var validIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 type Config struct {
-	Listen                string        `json:"listen"`
+	Listen string `json:"listen"`
+	// AllowedHosts are extra names that browsers can use to open Berth.
+	AllowedHosts          []string      `json:"allowed_hosts,omitempty"`
 	DataDir               string        `json:"data_dir"`
 	PollIntervalSeconds   int           `json:"poll_interval_seconds"`
 	HealthIntervalSeconds int           `json:"health_interval_seconds"`

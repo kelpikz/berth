@@ -3,6 +3,7 @@ data
 dist
 *.exe
 config.json
+.env
 .gocache
 .testtmp
 projects

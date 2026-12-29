@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"berth/internal/config"
+	"berth/internal/docker"
 	"berth/internal/health"
 )
 
@@ -28,6 +29,10 @@ func TestMain(m *testing.M) {
 
 // fakeDocker fails on the command that starts with mode.
 func fakeDocker(mode, args string) {
+	if mode == "compose pull" {
+		fmt.Fprintln(os.Stderr, "cannot pull image "+fakeSecret)
+		os.Exit(1)
+	}
 	if mode != "crash" && strings.HasPrefix(args, mode) {
 		fmt.Fprintf(os.Stderr, "failed to read /srv/api/.env: line 3: unterminated quoted value \"%s\n", fakeSecret)
 		os.Exit(1)
@@ -50,7 +55,8 @@ func fakeDocker(mode, args string) {
 	os.Exit(0)
 }
 
-func useFakeDocker(t *testing.T, mode string) {
+// installFakeDocker puts the fake first in PATH. BERTH_FAKE_DOCKER sets its mode.
+func installFakeDocker(t *testing.T) {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
@@ -69,7 +75,6 @@ func useFakeDocker(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("BERTH_FAKE_DOCKER", mode)
 }
 
 func newRepo(t *testing.T) string {
@@ -99,6 +104,8 @@ func TestDeployHidesSecrets(t *testing.T) {
 	healthRetryDelay = time.Millisecond
 	t.Cleanup(func() { healthRetryDelay = old })
 
+	repo := newRepo(t)
+	installFakeDocker(t)
 	const envLine = "near line 3 of .env"
 	for _, tc := range []struct{ mode, status, want string }{
 		{"none", StatusSucceeded, "WARNING: Berth hid a Compose message"},
@@ -109,8 +116,7 @@ func TestDeployHidesSecrets(t *testing.T) {
 		{"crash", StatusFailed, "docker compose logs --tail=30 --no-color api"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
-			repo := newRepo(t)
-			useFakeDocker(t, tc.mode)
+			t.Setenv("BERTH_FAKE_DOCKER", tc.mode)
 			dataDir := t.TempDir()
 			m, err := NewManager(dataDir, config.CleanupConfig{})
 			if err != nil {
@@ -148,7 +154,8 @@ func TestDeployHidesSecrets(t *testing.T) {
 }
 
 func TestSelfUpdateHidesSecrets(t *testing.T) {
-	useFakeDocker(t, "run ")
+	installFakeDocker(t)
+	t.Setenv("BERTH_FAKE_DOCKER", "run ")
 	dataDir := t.TempDir()
 	m, err := NewManager(dataDir, config.CleanupConfig{})
 	if err != nil {
@@ -159,8 +166,31 @@ func TestSelfUpdateHidesSecrets(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "near line 3 of .env") {
 		t.Fatalf("got error %v", err)
 	}
+	// The user must run the real command, not the helper container.
+	if !strings.HasSuffix(err.Error(), "&& docker compose up -d") || strings.Contains(err.Error(), "berth-self-update") {
+		t.Errorf("wrong command in error: %v", err)
+	}
 	saved, _ := os.ReadFile(filepath.Join(dataDir, "history.json"))
 	if raw, _ := json.Marshal(run.snapshot()); strings.Contains(err.Error()+string(raw)+string(saved), fakeSecret) {
 		t.Errorf("the secret leaked: %v", err)
 	}
+}
+
+func TestDockerErrors(t *testing.T) {
+	installFakeDocker(t)
+	t.Setenv("BERTH_FAKE_DOCKER", "compose pull")
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	check := func(name string, ctx context.Context, want string) {
+		t.Helper()
+		_, err := docker.Output(ctx, t.TempDir(), "compose", "pull")
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), fakeSecret) {
+			t.Errorf("%s: got error %v, want %q", name, err, want)
+		}
+	}
+	check("unknown error", context.Background(), "docker compose pull failed. Berth hides the details")
+	check("canceled", canceled, "did not finish")
+	t.Setenv("PATH", "")
+	check("no docker", context.Background(), "executable file not found")
 }

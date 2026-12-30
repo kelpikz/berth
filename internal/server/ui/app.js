@@ -15,6 +15,9 @@
   let projectModalOpen = false;
   let editingAppID = null; // null => creating new
 
+  // The open env window, or null. It never holds the text itself.
+  let env = null; // { cfg, revision, saved, saving }
+
   const $ = (id) => document.getElementById(id);
 
   function el(tag, attrs = {}, ...children) {
@@ -309,7 +312,13 @@
         title: "Edit project settings",
         onClick: () => openEditProject(cfg),
       }, "Edit");
-      row("", el("div", { className: "app-actions" }, deployBtn, checkBtn, editBtn));
+      const envBtn = cfg.type === "compose" && el("button", {
+        className: "btn",
+        type: "button",
+        title: "Edit env variables",
+        onClick: () => openEnv(cfg),
+      }, "Env");
+      row("", el("div", { className: "app-actions" }, deployBtn, checkBtn, editBtn, envBtn));
 
       app.appendChild(info);
       list.appendChild(app);
@@ -423,6 +432,7 @@
   // --- Server Directory Explorer (Command-palette modal) ---
 
   function closeAllModals() {
+    if (!closeEnv()) return;
     explorerOpen = false;
     projectModalOpen = false;
     $("explorer-modal").classList.add("hidden");
@@ -735,6 +745,94 @@
     }
   }
 
+  // --- Env Variables Window ---
+
+  function setEnvError(text) {
+    $("env-error").textContent = text;
+    $("env-error").classList.toggle("hidden", !text);
+  }
+
+  // The textarea keeps its first text in defaultValue, so that shows a change.
+  const envChanged = () => $("env-text").value !== $("env-text").defaultValue;
+
+  function updateEnvButtons() {
+    const changed = envChanged();
+    $("env-save").disabled = !changed || !env || env.saving;
+    $("env-save").classList.toggle("btn-primary", changed);
+    $("env-redeploy").classList.toggle("hidden", changed || !env || !env.saved);
+  }
+
+  function setEnvText(text) {
+    $("env-text").defaultValue = text;
+    $("env-text").value = text;
+  }
+
+  async function openEnv(cfg) {
+    const opened = { cfg, revision: "", saved: false, saving: false };
+    env = opened;
+    setEnvText("");
+    setEnvError("");
+    $("env-title").textContent = `Env variables of ${cfg.name}`;
+    $("env-sub").textContent = `${cfg.path}/.env`;
+    $("env-note").textContent = "Loading…";
+    $("env-text").disabled = true;
+    updateEnvButtons();
+    $("modal-backdrop").classList.remove("hidden");
+    $("env-modal").classList.remove("hidden");
+    $("env-close").focus();
+    try {
+      const file = await apiMutate("GET", `/api/apps/${encodeURIComponent(cfg.id)}/env`);
+      if (env !== opened) return; // The user closed this window.
+      env.revision = file.revision;
+      setEnvText(file.text);
+      $("env-note").textContent = file.exists ? "" : "This project has no .env file. Berth makes it when you save.";
+      $("env-text").disabled = false;
+      $("env-text").focus();
+      $("env-text").setSelectionRange(0, 0);
+    } catch (err) {
+      if (env !== opened) return;
+      $("env-note").textContent = "";
+      setEnvError(err.message);
+    }
+  }
+
+  // closeEnv removes the text from the page. It returns false if the user wants to stay.
+  function closeEnv() {
+    if (!env) return true;
+    if (env.saving) return false;
+    if (envChanged() && !window.confirm("Close without saving your changes?")) return false;
+    env = null;
+    setEnvText("");
+    $("env-modal").classList.add("hidden");
+    return true;
+  }
+
+  async function saveEnv(e) {
+    e.preventDefault();
+    if (!env || env.saving || !envChanged()) return;
+    const text = $("env-text").value;
+    env.saving = true;
+    $("env-text").disabled = true;
+    setEnvError("");
+    updateEnvButtons();
+    try {
+      const res = await apiMutate("PUT", `/api/apps/${encodeURIComponent(env.cfg.id)}/env`, { text, revision: env.revision });
+      env.revision = res.revision;
+      env.saved = true;
+      setEnvText(text);
+      const app = ((state && state.apps) || []).find((a) => a.config.id === env.cfg.id);
+      const behind = (app && app.sync && app.sync.behind) || 0;
+      $("env-note").textContent = "Saved. The running app still uses the old values. Redeploy to use the new ones."
+        + (behind ? ` This also publishes ${behind} new commit${behind === 1 ? "" : "s"}.` : "");
+    } catch (err) {
+      setEnvError(err.message);
+    } finally {
+      env.saving = false;
+      $("env-text").disabled = false;
+      updateEnvButtons();
+    }
+  }
+
   // --- Live Deploy Log Drawer ---
 
   function closeStream() {
@@ -910,6 +1008,18 @@
   $("pf-delete").addEventListener("click", handleProjectDelete);
   $("project-form").addEventListener("submit", handleProjectSubmit);
 
+  $("env-form").addEventListener("submit", saveEnv);
+  $("env-text").addEventListener("input", updateEnvButtons);
+  $("env-close").addEventListener("click", closeAllModals);
+  $("env-redeploy").addEventListener("click", () => {
+    const { cfg } = env;
+    closeAllModals();
+    triggerDeploy(cfg);
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (env && envChanged()) e.preventDefault();
+  });
+
   $("btn-copy-logs").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(drawerLogLines.join("\n"));
@@ -921,7 +1031,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (explorerOpen || projectModalOpen) closeAllModals();
+      if (explorerOpen || projectModalOpen || env) closeAllModals();
       else if (currentDrawerID) closeDrawer();
     }
   });

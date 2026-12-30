@@ -177,6 +177,29 @@
     </form>
   </section>
 
+  <!-- Env variables. The text exists on the page only while this window is open. -->
+  <section id="env-modal" class="modal project-modal hidden" role="dialog" aria-modal="true" aria-labelledby="env-title">
+    <div class="project-modal-head">
+      <h3 id="env-title">Env variables</h3>
+      <p id="env-sub" class="muted mono"></p>
+    </div>
+    <form id="env-form" class="project-form" autocomplete="off">
+      <label class="field">
+        <span>One NAME=value on each line. If a value contains $ or #, put it in single quotes.</span>
+        <textarea id="env-text" rows="16" class="mono" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-gramm="false" data-1p-ignore data-lpignore="true"></textarea>
+      </label>
+      <p id="env-note" class="env-note" role="status"></p>
+      <div id="env-error" class="error-note hidden" role="alert"></div>
+      <div class="project-form-foot">
+        <div class="project-form-right">
+          <button class="btn" id="env-close" type="button">Close</button>
+          <button class="btn" id="env-save" type="submit">Save</button>
+          <button class="btn btn-primary hidden" id="env-redeploy" type="button">Redeploy</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
   <!-- Deploy log drawer (live or past) -->
   <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
   <aside id="log-drawer" class="drawer hidden" aria-label="Deploy logs">

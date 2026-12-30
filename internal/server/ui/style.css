@@ -343,9 +343,6 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
 .field input.mono, .field textarea.mono { font-family: var(--mono); font-size: 12px; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--text); }
 .field input:disabled { background: var(--bg-2); color: var(--muted); }
-#env-text { overflow: auto; white-space: pre; }
-.env-note { font-size: 12px; color: var(--muted); }
-.env-note:empty { display: none; }
 .path-row { display: flex; gap: 8px; }
 .path-row input { flex: 1; }
 .detected { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
@@ -359,6 +356,72 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
   border-top: 1px solid var(--line);
 }
 .project-form-right { display: flex; gap: 8px; margin-left: auto; }
+
+/* ---------- Env window ---------- */
+
+.env-modal {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.env-head { padding: 16px 24px; }
+.env-head h3 { font-size: 16px; }
+.env-head p { overflow-wrap: anywhere; }
+
+/* The text box has transparent text. The same text with shades is behind it. */
+.env-editor {
+  --row: 24px;
+  display: flex;
+  flex: 0 1 432px;
+  min-height: 120px;
+  border: solid var(--line);
+  border-width: 1px 0;
+  background: var(--bg-2);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: var(--row);
+  tab-size: 4;
+}
+.env-gutter { flex-shrink: 0; min-width: 56px; padding-top: 12px; overflow: hidden; color: var(--muted); font-size: 12px; text-align: right; user-select: none; }
+.env-number { padding: 0 16px 0 24px; }
+.env-number.bad { color: var(--red); font-weight: 600; }
+.env-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.env-paint { position: absolute; top: 12px; left: 0; min-width: 100%; width: max-content; white-space: pre; }
+.env-line { height: var(--row); color: color-mix(in srgb, var(--text) 68%, var(--bg)); }
+.env-line.bad, .env-number.bad { background: color-mix(in srgb, var(--red) 14%, transparent); }
+.env-name { color: var(--text); }
+.env-dim { color: var(--muted); opacity: 0.8; }
+#env-text {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 12px 24px 12px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+  tab-size: inherit;
+  white-space: pre;
+}
+#env-text::placeholder { color: var(--muted); opacity: 0.6; }
+#env-text::selection { background: color-mix(in srgb, var(--blue) 30%, transparent); }
+
+.env-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; padding: 16px 24px; }
+.env-info { min-width: 0; }
+.env-info .status { align-items: baseline; }
+.env-info code { color: var(--text); }
+.env-buttons { display: flex; flex-shrink: 0; gap: 8px; }
 
 /* ---------- Log drawer ---------- */
 
@@ -440,4 +503,9 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
   .kbd-hints { display: none; }
   .drawer-head { padding: 16px; }
   .terminal { padding: 16px; }
+  .env-head, .env-foot { padding: 16px; }
+  .env-gutter { min-width: 40px; }
+  .env-number { padding: 0 12px 0 16px; }
+  .env-foot { flex-direction: column; }
+  .env-buttons { align-self: flex-end; }
 }

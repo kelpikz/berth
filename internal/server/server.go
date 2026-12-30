@@ -36,6 +36,8 @@ type AppState struct {
 	Sync   gitops.SyncStatus `json:"sync"`
 	Health health.Report     `json:"health"`
 
+	DeployTimeoutMinutes int `json:"deploy_timeout_minutes"`
+
 	// LiveCommit is the running commit, or nil if it is unknown.
 	LiveCommit *gitops.Commit `json:"live_commit,omitempty"`
 }
@@ -347,7 +349,8 @@ func (s *Server) snapshotState() StateResponse {
 			Sync:   s.syncs[app.ID],
 			Health: s.healths[app.ID],
 
-			LiveCommit: s.lives[app.ID],
+			DeployTimeoutMinutes: int(app.DeployTimeout() / time.Minute),
+			LiveCommit:           s.lives[app.ID],
 		})
 	}
 	sys := s.sys

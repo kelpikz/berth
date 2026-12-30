@@ -289,6 +289,7 @@
         checks.appendChild(el("li", { className: "checks-empty dim" }, "No health checks. Add URLs in Edit."));
       }
       row("Checks", checks);
+      row("Timeout", `${item.deploy_timeout_minutes} min`);
 
       const btnLabel = isDeploying
         ? "Deploying…"

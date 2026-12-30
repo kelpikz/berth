@@ -253,7 +253,14 @@ func TestFSBrowseAndAppCRUD(t *testing.T) {
 	if err != nil || createResp.StatusCode != http.StatusCreated {
 		t.Fatalf("POST /api/apps failed: err=%v status=%v", err, createResp)
 	}
+	var created StateResponse
+	if err := json.NewDecoder(createResp.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
 	createResp.Body.Close()
+	if len(created.Apps) != 1 || created.Apps[0].DeployTimeoutMinutes != 20 {
+		t.Fatalf("expected default deploy timeout in API response, got %+v", created.Apps)
+	}
 
 	// Verify persisted to config.json.
 	reloaded, err := config.Load(cfgPath)
@@ -284,6 +291,9 @@ func TestFSBrowseAndAppCRUD(t *testing.T) {
 	putResp.Body.Close()
 	if len(updated.Apps) != 1 || updated.Apps[0].Config.DeployTimeoutMinutes != 45 {
 		t.Fatalf("expected updated deploy timeout in API response, got %+v", updated.Apps)
+	}
+	if got := updated.Apps[0].DeployTimeoutMinutes; got != 45 {
+		t.Errorf("effective deploy timeout = %d, want 45 minutes", got)
 	}
 
 	reloaded, _ = config.Load(cfgPath)

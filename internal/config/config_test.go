@@ -40,6 +40,10 @@ func TestLoadOrInitAndSaveRoundTrip(t *testing.T) {
 	if len(cfg.Apps) != 0 {
 		t.Fatalf("expected empty starter apps, got %d", len(cfg.Apps))
 	}
+	if got := cfg.Cleanup.BuilderKeepStorage; got != "2GB" {
+		t.Errorf("default build-cache retention = %q, want 2GB", got)
+	}
+	cfg.Cleanup.BuilderKeepStorage = "512MB"
 
 	cfg.Apps = append(cfg.Apps, AppConfig{
 		ID:         "files",
@@ -59,6 +63,9 @@ func TestLoadOrInitAndSaveRoundTrip(t *testing.T) {
 	}
 	if len(reloaded.Apps) != 1 || reloaded.Apps[0].ID != "files" {
 		t.Fatalf("unexpected reloaded apps: %+v", reloaded.Apps)
+	}
+	if got := reloaded.Cleanup.BuilderKeepStorage; got != "512MB" {
+		t.Errorf("configured build-cache retention = %q, want 512MB", got)
 	}
 }
 

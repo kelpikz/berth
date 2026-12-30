@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"runtime"
 	"strings"
 	"time"
+
+	"berth/internal/process"
 )
 
 type Snapshot struct {
@@ -22,13 +23,13 @@ type Snapshot struct {
 }
 
 type MemoryInfo struct {
-	Available    bool   `json:"available"`
-	MemTotalMB   uint64 `json:"mem_total_mb"`
-	MemUsedMB    uint64 `json:"mem_used_mb"`
-	MemAvailMB   uint64 `json:"mem_avail_mb"`
-	SwapTotalMB  uint64 `json:"swap_total_mb"`
-	SwapUsedMB   uint64 `json:"swap_used_mb"`
-	SwapFreeMB   uint64 `json:"swap_free_mb"`
+	Available   bool   `json:"available"`
+	MemTotalMB  uint64 `json:"mem_total_mb"`
+	MemUsedMB   uint64 `json:"mem_used_mb"`
+	MemAvailMB  uint64 `json:"mem_avail_mb"`
+	SwapTotalMB uint64 `json:"swap_total_mb"`
+	SwapUsedMB  uint64 `json:"swap_used_mb"`
+	SwapFreeMB  uint64 `json:"swap_free_mb"`
 }
 
 type DiskInfo struct {
@@ -77,7 +78,7 @@ func readDockerDF(ctx context.Context) ([]DockerSpaceItem, error) {
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(cctx, "docker", "system", "df", "--format", "{{json .}}")
+	cmd := process.CommandContext(cctx, "docker", "system", "df", "--format", "{{json .}}")
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf

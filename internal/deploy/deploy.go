@@ -21,6 +21,7 @@ import (
 	"berth/internal/docker"
 	"berth/internal/gitops"
 	"berth/internal/health"
+	"berth/internal/process"
 	"berth/internal/sysinfo"
 )
 
@@ -572,7 +573,7 @@ func streamNiceCommand(ctx context.Context, dir string, env []string, emit func(
 
 func streamCommand(ctx context.Context, dir string, env []string, emit func(string), name string, args ...string) error {
 	emit("$ " + name + " " + strings.Join(args, " "))
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := process.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	if env != nil {
 		cmd.Env = env
@@ -592,6 +593,7 @@ func streamCommand(ctx context.Context, dir string, env []string, emit func(stri
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer pr.Close()
 		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 0, 64*1024), 512*1024)
 		for sc.Scan() {
@@ -608,7 +610,6 @@ func streamCommand(ctx context.Context, dir string, env []string, emit func(stri
 	waitErr := cmd.Wait()
 	_ = pw.Close()
 	wg.Wait()
-	_ = pr.Close()
 	return waitErr
 }
 

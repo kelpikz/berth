@@ -19,6 +19,7 @@ const (
 
 	DefaultBuilderKeepStorage = "2GB"
 
+	defaultDeployTimeout    = 20 * time.Minute
 	maxDeployTimeoutMinutes = math.MaxInt64 / int64(time.Minute)
 )
 
@@ -57,7 +58,7 @@ type AppConfig struct {
 
 func (a AppConfig) DeployTimeout() time.Duration {
 	if a.DeployTimeoutMinutes == 0 {
-		return 20 * time.Minute
+		return defaultDeployTimeout
 	}
 	return time.Duration(a.DeployTimeoutMinutes) * time.Minute
 }

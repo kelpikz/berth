@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
 	"berth/internal/config"
+	"berth/internal/process"
 )
 
 type Result struct {
@@ -100,7 +100,7 @@ func runDocker(ctx context.Context, timeout time.Duration, args ...string) (stri
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(cctx, "docker", args...)
+	cmd := process.CommandContext(cctx, "docker", args...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

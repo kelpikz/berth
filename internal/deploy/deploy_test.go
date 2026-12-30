@@ -1,11 +1,30 @@
 package deploy
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"berth/internal/config"
 )
+
+func TestProjectDeployTimeout(t *testing.T) {
+	m, err := NewManager(t.TempDir(), config.CleanupConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := config.AppConfig{ID: "site", Type: config.AppTypeStatic, DeployTimeoutMinutes: 1}
+	run := &activeRun{
+		rec:  Record{ID: "site-run", StartedAt: time.Now().Add(-2 * time.Minute)},
+		done: make(chan struct{}),
+	}
+	m.execute(context.Background(), app, run, nil)
+	rec := run.snapshot()
+	if rec.Status != StatusFailed || !strings.Contains(rec.Error, "deploy exceeded its 1-minute timeout") {
+		t.Fatalf("expected a deploy timeout, got %s with error %q", rec.Status, rec.Error)
+	}
+}
 
 func TestLastSuccess(t *testing.T) {
 	early := time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC)

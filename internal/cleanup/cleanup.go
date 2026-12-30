@@ -63,7 +63,7 @@ func Run(ctx context.Context, cfg config.CleanupConfig, trigger string, emit fun
 	// 2. Cap BuildKit cache size so rebuilds stay fast while disk stays bounded.
 	keep := strings.TrimSpace(cfg.BuilderKeepStorage)
 	if keep == "" {
-		keep = "512MB"
+		keep = config.DefaultBuilderKeepStorage
 	}
 	logLine("$ docker builder prune -f --keep-storage=" + keep)
 	buildOut, err := runDocker(ctx, 2*time.Minute, "builder", "prune", "-f", "--keep-storage="+keep)

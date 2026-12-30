@@ -161,6 +161,11 @@
       </div>
 
       <label class="field">
+        <span>Deploy timeout (minutes)</span>
+        <input id="pf-deploy-timeout" type="number" min="1" step="1" placeholder="20 (default)" />
+      </label>
+
+      <label class="field">
         <span>Health check URLs (one per line)</span>
         <textarea id="pf-health-urls" rows="3" class="mono" placeholder="https://files.example.com/healthz&#10;https://files-admin.example.com/healthz"></textarea>
       </label>

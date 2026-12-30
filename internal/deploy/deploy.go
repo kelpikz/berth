@@ -329,8 +329,9 @@ func (m *Manager) Start(ctx context.Context, app config.AppConfig, onDone func(a
 }
 
 func (m *Manager) execute(parentCtx context.Context, app config.AppConfig, run *activeRun, onDone func(appID string)) {
-	// Cap any single deploy at 20 minutes (generous for 1 GB droplet Go/Bun builds).
-	ctx, cancel := context.WithTimeout(parentCtx, 20*time.Minute)
+	timeout := app.DeployTimeout()
+	timeoutErr := fmt.Errorf("deploy exceeded its %d-minute timeout", timeout/time.Minute)
+	ctx, cancel := context.WithDeadlineCause(parentCtx, run.rec.StartedAt.Add(timeout), timeoutErr)
 	defer cancel()
 
 	logf := func(format string, args ...any) {
@@ -353,6 +354,9 @@ func (m *Manager) execute(parentCtx context.Context, app config.AppConfig, run *
 	errMsg := ""
 	if deployErr != nil {
 		status = StatusFailed
+		if context.Cause(ctx) == timeoutErr {
+			deployErr = fmt.Errorf("%w: %w", timeoutErr, deployErr)
+		}
 		errMsg = deployErr.Error()
 		logf("==> DEPLOY FAILED: %s", errMsg)
 	} else {

@@ -3,6 +3,7 @@ package config
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLoadExampleConfig(t *testing.T) {
@@ -18,6 +19,12 @@ func TestLoadExampleConfig(t *testing.T) {
 	}
 	if cfg.Apps[1].Remote != "origin" {
 		t.Fatalf("expected default remote origin, got %q", cfg.Apps[1].Remote)
+	}
+	if got := cfg.Apps[0].DeployTimeout(); got != 20*time.Minute {
+		t.Errorf("default deploy timeout = %v, want 20 minutes", got)
+	}
+	if got := cfg.Apps[1].DeployTimeout(); got != 45*time.Minute {
+		t.Errorf("configured deploy timeout = %v, want 45 minutes", got)
 	}
 }
 
@@ -79,6 +86,18 @@ func TestConfigValidationErrors(t *testing.T) {
 			name: "invalid health url",
 			cfg: Config{
 				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", HealthURLs: []string{"ftp://bad"}}},
+			},
+		},
+		{
+			name: "negative deploy timeout",
+			cfg: Config{
+				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", DeployTimeoutMinutes: -1}},
+			},
+		},
+		{
+			name: "deploy timeout overflows duration",
+			cfg: Config{
+				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", DeployTimeoutMinutes: int(maxDeployTimeoutMinutes) + 1}},
 			},
 		},
 		{

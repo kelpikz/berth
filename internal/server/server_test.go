@@ -263,11 +263,12 @@ func TestFSBrowseAndAppCRUD(t *testing.T) {
 
 	// 3. Update project via PUT /api/apps/my-app.
 	updatePayload, _ := json.Marshal(config.AppConfig{
-		Name:           "My Renamed App",
-		Type:           config.AppTypeCompose,
-		Path:           projDir,
-		Branch:         "main",
-		ComposeService: "web",
+		Name:                 "My Renamed App",
+		Type:                 config.AppTypeCompose,
+		Path:                 projDir,
+		Branch:               "main",
+		ComposeService:       "web",
+		DeployTimeoutMinutes: 45,
 	})
 	putReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/apps/my-app", bytes.NewReader(updatePayload))
 	putReq.Header.Set("X-Berth-Action", "1")
@@ -276,11 +277,21 @@ func TestFSBrowseAndAppCRUD(t *testing.T) {
 	if err != nil || putResp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT /api/apps/my-app failed: err=%v status=%v", err, putResp)
 	}
+	var updated StateResponse
+	if err := json.NewDecoder(putResp.Body).Decode(&updated); err != nil {
+		t.Fatal(err)
+	}
 	putResp.Body.Close()
+	if len(updated.Apps) != 1 || updated.Apps[0].Config.DeployTimeoutMinutes != 45 {
+		t.Fatalf("expected updated deploy timeout in API response, got %+v", updated.Apps)
+	}
 
 	reloaded, _ = config.Load(cfgPath)
 	if len(reloaded.Apps) != 1 || reloaded.Apps[0].Name != "My Renamed App" {
 		t.Fatalf("expected updated name in config.json, got %+v", reloaded.Apps)
+	}
+	if got := reloaded.Apps[0].DeployTimeout(); got != 45*time.Minute {
+		t.Errorf("persisted deploy timeout = %v, want 45 minutes", got)
 	}
 
 	// 4. Delete project via DELETE /api/apps/my-app (without touching files on disk).

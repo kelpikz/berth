@@ -7,9 +7,15 @@ A tiny, zero-dependency Go deployment dashboard for a 1 GB VPS running Nginx + D
 - **Out-of-sync detection:** Sequentially polls tracked Git repos using cheap `git ls-remote` checks, only running `git fetch` when the remote branch moves, and shows the exact pending commits waiting to be published.
 - **One-click Publish with live SSE logs:** Supports both `static` sites (Nginx-served folders like `portfolio`) and `compose` stacks (`files`, `api`), under a global single-deploy lock so builds never collide on a 1 GB droplet.
 - **Dual-signal health monitoring:** Combines Docker container status (`docker compose ps`) with live HTTP checks (status code + latency) for every configured endpoint.
-- **Automatic Docker cleanup:** Runs safe dangling-image pruning (`docker image prune -f`) and bounded BuildKit cache pruning (`docker builder prune -f --keep-storage=512MB`) after deploys, on a schedule, or on demand.
+- **Automatic Docker cleanup:** Prunes dangling Docker images and runs `docker builder prune` after deploys, on a schedule, or on demand. The build-cache retention defaults to 2 GB and can be set with `cleanup.builder_keep_storage` in `config.json`.
 - **Tailscale-only security:** Binds to `127.0.0.1:9090` by default and runs behind `tailscale serve` with zero public ports and zero Nginx changes.
 - **Secrets stay out of the logs:** Berth does not show or save raw Compose errors or app logs, because they can contain values from `.env`. It shows the command to read them on the server. Build output is saved, so do not print secrets in a build script.
+
+## Set a project’s deploy timeout
+
+Click **Edit** on the project, set **Deploy timeout (minutes)**, and save. The setting takes effect on the next deploy and covers fetching code, building, starting the app, and checking its health. Leave the field blank to use the 20-minute default.
+
+In `config.json`, set `deploy_timeout_minutes` on the project’s entry under `apps`. Omit the setting or use `0` for the default.
 
 ## Open Berth with a different name
 

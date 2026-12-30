@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,6 +16,10 @@ import (
 const (
 	AppTypeStatic  = "static"
 	AppTypeCompose = "compose"
+
+	DefaultBuilderKeepStorage = "2GB"
+
+	maxDeployTimeoutMinutes = math.MaxInt64 / int64(time.Minute)
 )
 
 var validIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -37,16 +42,24 @@ type CleanupConfig struct {
 }
 
 type AppConfig struct {
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Type           string   `json:"type"`
-	Path           string   `json:"path"`
-	Branch         string   `json:"branch"`
-	Remote         string   `json:"remote,omitempty"`
-	ComposeService string   `json:"compose_service,omitempty"`
-	PullBaseImages bool     `json:"pull_base_images,omitempty"`
-	BuildCmd       string   `json:"build_cmd,omitempty"`
-	HealthURLs     []string `json:"health_urls,omitempty"`
+	ID                   string   `json:"id"`
+	Name                 string   `json:"name"`
+	Type                 string   `json:"type"`
+	Path                 string   `json:"path"`
+	Branch               string   `json:"branch"`
+	Remote               string   `json:"remote,omitempty"`
+	ComposeService       string   `json:"compose_service,omitempty"`
+	PullBaseImages       bool     `json:"pull_base_images,omitempty"`
+	BuildCmd             string   `json:"build_cmd,omitempty"`
+	HealthURLs           []string `json:"health_urls,omitempty"`
+	DeployTimeoutMinutes int      `json:"deploy_timeout_minutes,omitempty"`
+}
+
+func (a AppConfig) DeployTimeout() time.Duration {
+	if a.DeployTimeoutMinutes == 0 {
+		return 20 * time.Minute
+	}
+	return time.Duration(a.DeployTimeoutMinutes) * time.Minute
 }
 
 func (c Config) PollInterval() time.Duration {
@@ -105,7 +118,7 @@ func Default() Config {
 		Cleanup: CleanupConfig{
 			AfterDeploy:        true,
 			ScheduleHours:      24,
-			BuilderKeepStorage: "512MB",
+			BuilderKeepStorage: DefaultBuilderKeepStorage,
 		},
 		Apps: []AppConfig{},
 	}
@@ -177,7 +190,7 @@ func (c *Config) ApplyDefaultsAndValidate() error {
 		return errors.New("cleanup.schedule_hours cannot be negative")
 	}
 	if strings.TrimSpace(c.Cleanup.BuilderKeepStorage) == "" {
-		c.Cleanup.BuilderKeepStorage = "512MB"
+		c.Cleanup.BuilderKeepStorage = DefaultBuilderKeepStorage
 	}
 	if c.Apps == nil {
 		c.Apps = []AppConfig{}
@@ -220,6 +233,9 @@ func ValidateApp(app *AppConfig) error {
 	}
 	if strings.TrimSpace(app.Remote) == "" {
 		app.Remote = "origin"
+	}
+	if app.DeployTimeoutMinutes < 0 || int64(app.DeployTimeoutMinutes) > maxDeployTimeoutMinutes {
+		return fmt.Errorf("app %q: deploy_timeout_minutes must be between 0 and %d", app.ID, maxDeployTimeoutMinutes)
 	}
 	cleanedURLs := make([]string, 0, len(app.HealthURLs))
 	for _, u := range app.HealthURLs {

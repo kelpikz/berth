@@ -377,7 +377,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
   --row: 24px;
   display: flex;
   flex: 0 1 432px;
-  min-height: 120px;
+  min-height: 48px;
   border: solid var(--line);
   border-width: 1px 0;
   background: var(--bg-2);
@@ -391,7 +391,8 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
 .env-number.bad { color: var(--red); font-weight: 600; }
 .env-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .env-paint { position: absolute; top: 12px; left: 0; min-width: 100%; width: max-content; white-space: pre; }
-.env-line { height: var(--row); color: color-mix(in srgb, var(--text) 68%, var(--bg)); }
+.env-line { color: color-mix(in srgb, var(--text) 68%, var(--bg)); }
+.env-line::after { content: "\200b"; } /* Gives an empty line its height. A fixed height drifts when the page is zoomed. */
 .env-line.bad, .env-number.bad { background: color-mix(in srgb, var(--red) 14%, transparent); }
 .env-name { color: var(--text); }
 .env-dim { color: var(--muted); opacity: 0.8; }
@@ -400,6 +401,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
   inset: 0;
   width: 100%;
   height: 100%;
+  margin: 0;
   padding: 12px 24px 12px 0;
   border: 0;
   outline: none;
@@ -407,6 +409,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
   overflow: auto;
   background: transparent;
   color: transparent;
+  -webkit-text-fill-color: transparent;
   caret-color: var(--text);
   font: inherit;
   line-height: inherit;
@@ -414,8 +417,13 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
   tab-size: inherit;
   white-space: pre;
 }
-#env-text::placeholder { color: var(--muted); opacity: 0.6; }
+#env-text::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 0.6; }
 #env-text::selection { background: color-mix(in srgb, var(--blue) 30%, transparent); }
+/* High contrast mode shows the text of the text box, so hide the copy. */
+@media (forced-colors: active) {
+  .env-paint { display: none; }
+  .env-number.bad { text-decoration: underline; }
+}
 
 .env-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; padding: 16px 24px; }
 .env-info { min-width: 0; }

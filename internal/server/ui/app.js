@@ -772,19 +772,22 @@
   }
 
   function setEnvStatus(cls, text) {
+    // A screen reader reads each change, so do not repeat the same text.
+    if ($("env-status").textContent === text) return;
     $("env-status").replaceChildren(...(text ? [status(cls, el("span", {}, text))] : []));
   }
 
   // An error can start with "line 3:". Then that line gets a mark.
   function setEnvError(text) {
     setEnvStatus("bad", text[0].toUpperCase() + text.slice(1));
-    const m = text.match(/^line (\d+):/);
-    if (!m) return;
-    paintEnv(Number(m[1]));
-    const row = $("env-paint").firstChild.offsetHeight;
-    const top = (m[1] - 1) * row;
+    const line = Number((text.match(/^line (\d+):/) || [])[1]);
+    paintEnv(line);
+    if (!line) return;
     const box = $("env-text");
+    const row = $("env-numbers").offsetHeight / $("env-numbers").childElementCount;
+    const top = (line - 1) * row;
     if (top < box.scrollTop || top + 2 * row > box.scrollTop + box.clientHeight) box.scrollTop = top - 2 * row;
+    scrollEnv();
   }
 
   // The textarea keeps its first text in defaultValue, so that shows a change.
@@ -823,6 +826,7 @@
     updateEnvButtons();
     $("modal-backdrop").classList.remove("hidden");
     $("env-modal").classList.remove("hidden");
+    document.querySelector(".shell").inert = true; // Tab must not reach the page behind.
     $("env-close").focus();
     try {
       const file = await apiMutate("GET", `/api/apps/${encodeURIComponent(cfg.id)}/env`);
@@ -832,8 +836,8 @@
       setEnvText(file.text);
       showEnvState();
       $("env-text").disabled = false;
+      $("env-text").setSelectionRange(0, 0); // Before focus, which scrolls to the cursor.
       $("env-text").focus();
-      $("env-text").setSelectionRange(0, 0);
     } catch (err) {
       if (env !== opened) return;
       setEnvError(err.message);
@@ -852,7 +856,9 @@
   function clearEnv() {
     env = null;
     setEnvText("");
+    $("env-text").readOnly = false;
     $("env-modal").classList.add("hidden");
+    document.querySelector(".shell").inert = false;
   }
 
   async function saveEnv(e) {
@@ -861,7 +867,7 @@
     const text = $("env-text").value;
     const opened = env;
     opened.saving = true;
-    $("env-text").disabled = true;
+    $("env-text").readOnly = true; // A disabled text box would lose the cursor.
     setEnvStatus("run", "Saving…");
     updateEnvButtons();
     try {
@@ -881,8 +887,9 @@
       setEnvError(err.message);
     }
     env.saving = false;
-    $("env-text").disabled = false;
+    $("env-text").readOnly = false;
     updateEnvButtons();
+    if (!$("env-modal").contains(document.activeElement) || document.activeElement === $("env-save")) $("env-text").focus();
   }
 
   // --- Live Deploy Log Drawer ---

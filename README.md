@@ -11,6 +11,19 @@ A tiny, zero-dependency Go deployment dashboard for a 1 GB VPS running Nginx + D
 - **Tailscale-only security:** Binds to `127.0.0.1:9090` by default and runs behind `tailscale serve` with zero public ports and zero Nginx changes.
 - **Secrets stay out of the logs:** Berth does not show or save raw Compose errors or app logs, because they can contain values from `.env`. It shows the command to read them on the server. Build output is saved, so do not print secrets in a build script.
 
+## Edit env variables
+
+Click **Env** on a Compose project to edit its `.env` file. Save the file, then click **Redeploy**, because the running app keeps the old values until then.
+
+- Berth edits only the `.env` file in the main project folder, and only if Git ignores it.
+- Berth has no login. Each person who can open Berth can read and change these values.
+- If a value contains `$` or `#`, put it in single quotes.
+- You cannot change `COMPOSE_` and `DOCKER_` settings here, because they control Docker itself.
+- Berth does not keep a copy of the old file.
+- If `compose.yaml` mounts `.env` as a file into a container, restart that container on the server after you save.
+
+A deploy never replaces your private files. If a new commit adds a `.env` file, or a file that Git ignores and that is already on the server, the deploy stops.
+
 ## Open Berth with a different name
 
 Berth opens only on `localhost`, an IP address or a `.ts.net` name. To use a different name, add it to the config file and restart Berth:

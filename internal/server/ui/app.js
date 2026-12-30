@@ -289,6 +289,7 @@
         checks.appendChild(el("li", { className: "checks-empty dim" }, "No health checks. Add URLs in Edit."));
       }
       row("Checks", checks);
+      row("Timeout", `${item.deploy_timeout_minutes} min`);
 
       const btnLabel = isDeploying
         ? "Deploying…"
@@ -631,6 +632,7 @@
     $("pf-service").value = (info.compose_services && info.compose_services[0]) || "";
     $("pf-pull-base").checked = false;
     $("pf-build-cmd").value = "";
+    $("pf-deploy-timeout").value = "";
     $("pf-health-urls").value = "";
     populateServiceSuggestions(info.compose_services || []);
 
@@ -674,6 +676,7 @@
     $("pf-service").value = cfg.compose_service || "";
     $("pf-pull-base").checked = Boolean(cfg.pull_base_images);
     $("pf-build-cmd").value = cfg.build_cmd || "";
+    $("pf-deploy-timeout").value = cfg.deploy_timeout_minutes || "";
     $("pf-health-urls").value = (cfg.health_urls || []).join("\n");
     $("pf-detected").classList.add("hidden");
     populateServiceSuggestions([]);
@@ -704,6 +707,7 @@
       compose_service: $("pf-type").value === "compose" ? $("pf-service").value.trim() : "",
       pull_base_images: $("pf-type").value === "compose" ? $("pf-pull-base").checked : false,
       build_cmd: $("pf-type").value === "static" ? $("pf-build-cmd").value.trim() : "",
+      deploy_timeout_minutes: Number($("pf-deploy-timeout").value),
       health_urls: urls,
     };
 

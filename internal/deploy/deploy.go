@@ -21,6 +21,7 @@ import (
 	"berth/internal/docker"
 	"berth/internal/gitops"
 	"berth/internal/health"
+	"berth/internal/process"
 	"berth/internal/sysinfo"
 )
 
@@ -340,8 +341,9 @@ func (m *Manager) Start(ctx context.Context, app config.AppConfig, onDone func(a
 }
 
 func (m *Manager) execute(parentCtx context.Context, app config.AppConfig, run *activeRun, onDone func(appID string)) {
-	// Cap any single deploy at 20 minutes (generous for 1 GB droplet Go/Bun builds).
-	ctx, cancel := context.WithTimeout(parentCtx, 20*time.Minute)
+	timeout := app.DeployTimeout()
+	timeoutErr := fmt.Errorf("deploy exceeded its %d-minute timeout", timeout/time.Minute)
+	ctx, cancel := context.WithDeadlineCause(parentCtx, run.rec.StartedAt.Add(timeout), timeoutErr)
 	defer cancel()
 
 	logf := func(format string, args ...any) {
@@ -364,6 +366,9 @@ func (m *Manager) execute(parentCtx context.Context, app config.AppConfig, run *
 	errMsg := ""
 	if deployErr != nil {
 		status = StatusFailed
+		if context.Cause(ctx) == timeoutErr {
+			deployErr = fmt.Errorf("%w: %w", timeoutErr, deployErr)
+		}
 		errMsg = deployErr.Error()
 		logf("==> DEPLOY FAILED: %s", errMsg)
 	} else {
@@ -600,7 +605,7 @@ func streamNiceCommand(ctx context.Context, dir string, env []string, emit func(
 
 func streamCommand(ctx context.Context, dir string, env []string, emit func(string), name string, args ...string) error {
 	emit("$ " + name + " " + strings.Join(args, " "))
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := process.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	if env != nil {
 		cmd.Env = env
@@ -620,6 +625,7 @@ func streamCommand(ctx context.Context, dir string, env []string, emit func(stri
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer pr.Close()
 		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 0, 64*1024), 512*1024)
 		for sc.Scan() {
@@ -636,7 +642,6 @@ func streamCommand(ctx context.Context, dir string, env []string, emit func(stri
 	waitErr := cmd.Wait()
 	_ = pw.Close()
 	wg.Wait()
-	_ = pr.Close()
 	return waitErr
 }
 

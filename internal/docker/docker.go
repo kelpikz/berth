@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"berth/internal/process"
 )
 
 var (
@@ -30,7 +32,7 @@ func Output(ctx context.Context, dir string, args ...string) (string, error) {
 // OutputFor is Output for a command that wraps another one. The error message
 // tells the user to run "docker <show>" instead of the full command.
 func OutputFor(ctx context.Context, dir string, args, show []string) (string, error) {
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd := process.CommandContext(ctx, "docker", args...)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

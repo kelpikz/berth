@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"runtime"
 	"strings"
 	"time"
+
+	"berth/internal/process"
 )
 
 type Snapshot struct {
@@ -77,7 +78,7 @@ func readDockerDF(ctx context.Context) ([]DockerSpaceItem, error) {
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(cctx, "docker", "system", "df", "--format", "{{json .}}")
+	cmd := process.CommandContext(cctx, "docker", "system", "df", "--format", "{{json .}}")
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"berth/internal/process"
 )
 
 const (
@@ -264,7 +266,7 @@ func runGit(ctx context.Context, dir string, timeout time.Duration, args ...stri
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(cctx, "git", args...)
+	cmd := process.CommandContext(cctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = Env()
 	var stdout, stderr bytes.Buffer

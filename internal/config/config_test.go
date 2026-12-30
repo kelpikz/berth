@@ -3,6 +3,7 @@ package config
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLoadExampleConfig(t *testing.T) {
@@ -19,6 +20,12 @@ func TestLoadExampleConfig(t *testing.T) {
 	if cfg.Apps[1].Remote != "origin" {
 		t.Fatalf("expected default remote origin, got %q", cfg.Apps[1].Remote)
 	}
+	if got := cfg.Apps[0].DeployTimeout(); got != 20*time.Minute {
+		t.Errorf("default deploy timeout = %v, want 20 minutes", got)
+	}
+	if got := cfg.Apps[1].DeployTimeout(); got != 45*time.Minute {
+		t.Errorf("configured deploy timeout = %v, want 45 minutes", got)
+	}
 }
 
 func TestLoadOrInitAndSaveRoundTrip(t *testing.T) {
@@ -33,6 +40,10 @@ func TestLoadOrInitAndSaveRoundTrip(t *testing.T) {
 	if len(cfg.Apps) != 0 {
 		t.Fatalf("expected empty starter apps, got %d", len(cfg.Apps))
 	}
+	if got := cfg.Cleanup.BuilderKeepStorage; got != "2GB" {
+		t.Errorf("default build-cache retention = %q, want 2GB", got)
+	}
+	cfg.Cleanup.BuilderKeepStorage = "512MB"
 
 	cfg.Apps = append(cfg.Apps, AppConfig{
 		ID:         "files",
@@ -52,6 +63,9 @@ func TestLoadOrInitAndSaveRoundTrip(t *testing.T) {
 	}
 	if len(reloaded.Apps) != 1 || reloaded.Apps[0].ID != "files" {
 		t.Fatalf("unexpected reloaded apps: %+v", reloaded.Apps)
+	}
+	if got := reloaded.Cleanup.BuilderKeepStorage; got != "512MB" {
+		t.Errorf("configured build-cache retention = %q, want 512MB", got)
 	}
 }
 
@@ -79,6 +93,18 @@ func TestConfigValidationErrors(t *testing.T) {
 			name: "invalid health url",
 			cfg: Config{
 				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", HealthURLs: []string{"ftp://bad"}}},
+			},
+		},
+		{
+			name: "negative deploy timeout",
+			cfg: Config{
+				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", DeployTimeoutMinutes: -1}},
+			},
+		},
+		{
+			name: "deploy timeout overflows duration",
+			cfg: Config{
+				Apps: []AppConfig{{ID: "x", Type: "static", Path: "/srv/x", DeployTimeoutMinutes: int(maxDeployTimeoutMinutes) + 1}},
 			},
 		},
 		{

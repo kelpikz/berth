@@ -6,7 +6,7 @@
   "cleanup": {
     "after_deploy": true,
     "schedule_hours": 24,
-    "builder_keep_storage": "512MB"
+    "builder_keep_storage": "2GB"
   },
   "apps": [
     {
@@ -27,6 +27,7 @@
       "branch": "main",
       "compose_service": "files",
       "pull_base_images": true,
+      "deploy_timeout_minutes": 45,
       "health_urls": [
         "https://files.example.com/healthz",
         "https://files-admin.example.com/healthz"

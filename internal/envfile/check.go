@@ -2,6 +2,7 @@ package envfile
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -52,24 +53,28 @@ func parse(text string) (map[string]string, error) {
 			continue
 		}
 		if strings.HasPrefix(name, "COMPOSE_") || strings.HasPrefix(name, "DOCKER_") {
-			settings[name] = value
+			settings[name] += strconv.Quote(value) // A name can be in the file more than once.
 		}
 		rest = next
 	}
 }
 
+// isSpace reports the spaces that Compose skips in a line. A quote after any
+// other Unicode space does not start a quoted value.
+func isSpace(r rune) bool {
+	return strings.ContainsRune("\t\v\f\r \u0085\u00a0", r)
+}
+
 // statement splits "NAME=value" from the start of text.
 func statement(text string) (name, value, rest string, problem string) {
-	if after, ok := strings.CutPrefix(text, "export"); ok {
-		if trimmed := strings.TrimLeftFunc(after, unicode.IsSpace); trimmed != after {
-			text = trimmed
-		}
+	if after, ok := strings.CutPrefix(text, "export"); ok && after != "" && strings.ContainsAny(after[:1], "\t\n\f\r ") {
+		text = strings.TrimLeftFunc(after, isSpace)
 	}
 	end := strings.IndexAny(text, "=:\n")
 	if end < 0 {
 		end = len(text)
 	}
-	name = strings.TrimSpace(text[:end])
+	name = strings.TrimFunc(text[:end], isSpace)
 	if name == "" {
 		return "", "", "", "the name is missing"
 	}
@@ -79,10 +84,10 @@ func statement(text string) (name, value, rest string, problem string) {
 		}
 	}
 	if end == len(text) || text[end] == '\n' {
-		return name, "", text[end:], "" // Only a name: Compose uses the server's value.
+		return name, "\n", text[end:], "" // Only a name: Compose uses the server's value. No real value is "\n".
 	}
 
-	text = strings.TrimLeftFunc(text[end+1:], func(r rune) bool { return r != '\n' && unicode.IsSpace(r) })
+	text = strings.TrimLeftFunc(text[end+1:], isSpace)
 	if text == "" || (text[0] != '"' && text[0] != '\'') {
 		value, rest, _ = strings.Cut(text, "\n")
 		value, _, _ = strings.Cut(value, " #")

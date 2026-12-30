@@ -889,7 +889,7 @@
     env.saving = false;
     $("env-text").readOnly = false;
     updateEnvButtons();
-    if (!$("env-modal").contains(document.activeElement) || document.activeElement === $("env-save")) $("env-text").focus();
+    if (!$("env-modal").contains(document.activeElement) || document.activeElement === $("env-save")) $("env-text").focus({ preventScroll: true });
   }
 
   // --- Live Deploy Log Drawer ---

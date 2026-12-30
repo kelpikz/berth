@@ -422,6 +422,7 @@ input[type="checkbox"] { margin: 0; accent-color: var(--text); }
 /* High contrast mode shows the text of the text box, so hide the copy. */
 @media (forced-colors: active) {
   .env-paint { display: none; }
+  #env-text { color: FieldText; -webkit-text-fill-color: currentColor; }
   .env-number.bad { text-decoration: underline; }
 }
 

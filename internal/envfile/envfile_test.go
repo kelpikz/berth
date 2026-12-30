@@ -73,6 +73,8 @@ func TestSave(t *testing.T) {
 		{"new file", nil, "A=1\n", "A=1\n"},
 		{"empty the file", []byte("A=1\n"), "", ""},
 		{"multi-line value", []byte(""), "KEY=\"line 1\nline 2\"\n# 'note\nB='a\"b'\n", "KEY=\"line 1\nline 2\"\n# 'note\nB='a\"b'\n"},
+		// In Compose, \' does not end a value, also in single quotes. So this is all one value.
+		{"escaped quote", []byte(""), "A='x\\'\nDOCKER_HOST=1\n# '\n", "A='x\\'\nDOCKER_HOST=1\n# '\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -118,6 +120,7 @@ func TestSaveRefuses(t *testing.T) {
 		{"removed setting", "A=1\n", "change or remove COMPOSE_FILE"},
 		{"new setting", old + "export DOCKER_HOST=" + secret, "change or remove DOCKER_HOST"},
 		{"new setting after a quote", old + "B='1'DOCKER_HOST=" + secret, "change or remove DOCKER_HOST"},
+		{"new setting after a backslash", old + "B='1\\\\'\nDOCKER_HOST=" + secret, "change or remove DOCKER_HOST"},
 		{"too large", old + "#" + strings.Repeat("x", MaxSize), "larger than 64 KB"},
 		{"carriage return", old + "B=1\r2", "characters that Berth cannot edit"},
 	} {

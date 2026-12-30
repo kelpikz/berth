@@ -81,4 +81,4 @@ Open your private `https://<droplet>.<your-tailnet>.ts.net` URL on your laptop o
 
 ## 5. Private Repos (Later, When Needed)
 
-Berth runs `git ls-remote` and `git pull --ff-only` with `GIT_TERMINAL_PROMPT=0`. For private repos like `api`, make sure `git ls-remote origin refs/heads/main` succeeds without prompting for a password under the same Linux user that runs `berth.service` (using a read-only GitHub Deploy Key or fine-grained PAT).
+Berth runs `git ls-remote` and `git fetch` with `GIT_TERMINAL_PROMPT=0`. For private repos like `api`, make sure `git ls-remote origin refs/heads/main` succeeds without prompting for a password under the same Linux user that runs `berth.service` (using a read-only GitHub Deploy Key or fine-grained PAT).

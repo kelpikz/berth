@@ -182,6 +182,32 @@
     </form>
   </section>
 
+  <!-- Env variables. The text exists on the page only while this window is open. -->
+  <form id="env-modal" class="modal env-modal hidden" role="dialog" aria-modal="true" aria-labelledby="env-title" autocomplete="off">
+    <div class="env-head">
+      <h3 id="env-title">Env variables</h3>
+      <p id="env-sub" class="muted mono"></p>
+    </div>
+    <div class="env-editor">
+      <div class="env-gutter" aria-hidden="true"><div id="env-numbers"></div></div>
+      <div class="env-code">
+        <div id="env-paint" class="env-paint" aria-hidden="true"></div>
+        <textarea id="env-text" aria-label="Env variables" aria-describedby="env-hint" placeholder="NAME=value" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-gramm="false" data-1p-ignore data-lpignore="true"></textarea>
+      </div>
+    </div>
+    <div class="env-foot">
+      <div class="env-info">
+        <div id="env-status" role="status"></div>
+        <p id="env-hint" class="muted">Put a value that contains <code>$</code> or <code>#</code> in single quotes.</p>
+      </div>
+      <div class="env-buttons">
+        <button class="btn" id="env-close" type="button">Close</button>
+        <button class="btn" id="env-save" type="submit" title="Ctrl+S">Save</button>
+        <button class="btn btn-primary hidden" id="env-redeploy" type="button">Redeploy</button>
+      </div>
+    </div>
+  </form>
+
   <!-- Deploy log drawer (live or past) -->
   <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
   <aside id="log-drawer" class="drawer hidden" aria-label="Deploy logs">

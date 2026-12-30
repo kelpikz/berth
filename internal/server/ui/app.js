@@ -15,6 +15,9 @@
   let projectModalOpen = false;
   let editingAppID = null; // null => creating new
 
+  // The open env window, or null. It never holds the text itself.
+  let env = null; // { cfg, revision, exists, saved, saving }
+
   const $ = (id) => document.getElementById(id);
 
   function el(tag, attrs = {}, ...children) {
@@ -309,7 +312,13 @@
         title: "Edit project settings",
         onClick: () => openEditProject(cfg),
       }, "Edit");
-      row("", el("div", { className: "app-actions" }, deployBtn, checkBtn, editBtn));
+      const envBtn = cfg.type === "compose" && el("button", {
+        className: "btn",
+        type: "button",
+        title: "Edit env variables",
+        onClick: () => openEnv(cfg),
+      }, "Env");
+      row("", el("div", { className: "app-actions" }, deployBtn, checkBtn, editBtn, envBtn));
 
       app.appendChild(info);
       list.appendChild(app);
@@ -423,6 +432,7 @@
   // --- Server Directory Explorer (Command-palette modal) ---
 
   function closeAllModals() {
+    if (!closeEnv()) return;
     explorerOpen = false;
     projectModalOpen = false;
     $("explorer-modal").classList.add("hidden");
@@ -738,6 +748,153 @@
     }
   }
 
+  // --- Env Variables Window ---
+
+  const ENV_LINE = /^(\s*(?:export\s+)?[^\s=:#"']+)(\s*[=:])(.*)$/;
+
+  // paintEnv draws the line numbers and the shaded text behind the text box.
+  function paintEnv(badLine) {
+    const numbers = [], lines = [];
+    $("env-text").value.split("\n").forEach((text, i) => {
+      const bad = i + 1 === badLine ? " bad" : "";
+      const m = text.match(ENV_LINE);
+      const parts = text.trimStart().startsWith("#")
+        ? [el("span", { className: "env-dim" }, text)]
+        : m ? [el("span", { className: "env-name" }, m[1]), el("span", { className: "env-dim" }, m[2]), m[3]] : [text];
+      numbers.push(el("div", { className: `env-number${bad}` }, String(i + 1)));
+      lines.push(el("div", { className: `env-line${bad}` }, ...parts));
+    });
+    $("env-numbers").replaceChildren(...numbers);
+    $("env-paint").replaceChildren(...lines);
+  }
+
+  function scrollEnv() {
+    const { scrollLeft: x, scrollTop: y } = $("env-text");
+    $("env-numbers").style.transform = `translateY(${-y}px)`;
+    $("env-paint").style.transform = `translate(${-x}px, ${-y}px)`;
+  }
+
+  function setEnvStatus(cls, text) {
+    // A screen reader reads each change, so do not repeat the same text.
+    if ($("env-status").textContent === text) return;
+    $("env-status").replaceChildren(...(text ? [status(cls, el("span", {}, text))] : []));
+  }
+
+  // An error can start with "line 3:". Then that line gets a mark.
+  function setEnvError(text) {
+    setEnvStatus("bad", text[0].toUpperCase() + text.slice(1));
+    const line = Number((text.match(/^line (\d+):/) || [])[1]);
+    paintEnv(line);
+    if (!line) return;
+    const box = $("env-text");
+    const row = $("env-numbers").offsetHeight / $("env-numbers").childElementCount;
+    const top = (line - 1) * row;
+    if (top < box.scrollTop || top + 2 * row > box.scrollTop + box.clientHeight) box.scrollTop = top - 2 * row;
+    scrollEnv();
+  }
+
+  // The textarea keeps its first text in defaultValue, so that shows a change.
+  const envChanged = () => $("env-text").value !== $("env-text").defaultValue;
+
+  function updateEnvButtons() {
+    const changed = envChanged();
+    $("env-save").disabled = !changed || !env || env.saving;
+    $("env-save").classList.toggle("btn-primary", changed);
+    $("env-redeploy").classList.toggle("hidden", changed || !env || !env.saved);
+  }
+
+  function showEnvState() {
+    if (envChanged()) return setEnvStatus("warn", "Unsaved changes");
+    if (env.saved) return setEnvStatus("ok", env.saved);
+    if (!env.exists) return setEnvStatus("idle", "This project has no .env file. Berth makes it when you save.");
+    const n = $("env-text").value.split("\n").filter((l) => ENV_LINE.test(l) && !l.trimStart().startsWith("#")).length;
+    setEnvStatus("idle", `${n} variable${n === 1 ? "" : "s"}`);
+  }
+
+  function setEnvText(text) {
+    $("env-text").defaultValue = text;
+    $("env-text").value = text;
+    paintEnv();
+    scrollEnv();
+  }
+
+  async function openEnv(cfg) {
+    const opened = { cfg, revision: "", exists: false, saved: "", saving: false };
+    env = opened;
+    setEnvText("");
+    $("env-title").textContent = `${cfg.name} env variables`;
+    $("env-sub").textContent = `${cfg.path}/.env`;
+    setEnvStatus("idle", "Loading…");
+    $("env-text").disabled = true;
+    updateEnvButtons();
+    $("modal-backdrop").classList.remove("hidden");
+    $("env-modal").classList.remove("hidden");
+    document.querySelector(".shell").inert = true; // Tab must not reach the page behind.
+    $("env-close").focus();
+    try {
+      const file = await apiMutate("GET", `/api/apps/${encodeURIComponent(cfg.id)}/env`);
+      if (env !== opened) return; // The user closed this window.
+      env.revision = file.revision;
+      env.exists = file.exists;
+      setEnvText(file.text);
+      showEnvState();
+      $("env-text").disabled = false;
+      $("env-text").setSelectionRange(0, 0); // Before focus, which scrolls to the cursor.
+      $("env-text").focus();
+    } catch (err) {
+      if (env !== opened) return;
+      setEnvError(err.message);
+    }
+  }
+
+  // closeEnv removes the text from the page. It returns false if the user wants to stay.
+  function closeEnv() {
+    if (!env) return true;
+    if (env.saving) return false;
+    if (envChanged() && !window.confirm("Close without saving your changes?")) return false;
+    clearEnv();
+    return true;
+  }
+
+  function clearEnv() {
+    env = null;
+    setEnvText("");
+    $("env-text").readOnly = false;
+    $("env-modal").classList.add("hidden");
+    document.querySelector(".shell").inert = false;
+  }
+
+  async function saveEnv(e) {
+    e.preventDefault();
+    if (!env || env.saving || !envChanged()) return;
+    const text = $("env-text").value;
+    const opened = env;
+    opened.saving = true;
+    $("env-text").readOnly = true; // A disabled text box would lose the cursor.
+    setEnvStatus("run", "Saving…");
+    updateEnvButtons();
+    try {
+      const res = await apiMutate("PUT", `/api/apps/${encodeURIComponent(opened.cfg.id)}/env`, { text, revision: opened.revision });
+      if (env !== opened) return;
+      env.revision = res.revision;
+      env.exists = true;
+      $("env-text").defaultValue = text; // Keeps the scroll position.
+      const app = ((state && state.apps) || []).find((a) => a.config.id === env.cfg.id);
+      const behind = (app && app.sync && app.sync.behind) || 0;
+      env.saved = "Saved. Redeploy to use the new values"
+        + (behind ? ` and publish ${behind} new commit${behind === 1 ? "" : "s"}.` : ".");
+      paintEnv();
+      showEnvState();
+    } catch (err) {
+      if (env !== opened) return;
+      setEnvError(err.message);
+    }
+    env.saving = false;
+    $("env-text").readOnly = false;
+    updateEnvButtons();
+    if (!$("env-modal").contains(document.activeElement) || document.activeElement === $("env-save")) $("env-text").focus({ preventScroll: true });
+  }
+
   // --- Live Deploy Log Drawer ---
 
   function closeStream() {
@@ -913,6 +1070,32 @@
   $("pf-delete").addEventListener("click", handleProjectDelete);
   $("project-form").addEventListener("submit", handleProjectSubmit);
 
+  $("env-modal").addEventListener("submit", saveEnv);
+  $("env-modal").addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") saveEnv(e);
+  });
+  $("env-text").addEventListener("scroll", scrollEnv);
+  $("env-text").addEventListener("input", () => {
+    paintEnv();
+    showEnvState();
+    updateEnvButtons();
+  });
+  $("env-close").addEventListener("click", closeAllModals);
+  $("env-redeploy").addEventListener("click", () => {
+    const { cfg } = env;
+    closeAllModals();
+    triggerDeploy(cfg);
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (env && envChanged()) e.preventDefault();
+  });
+  // The browser can keep a page that the user leaves, for its Back button.
+  window.addEventListener("pagehide", () => {
+    if (!env) return;
+    clearEnv();
+    $("modal-backdrop").classList.add("hidden");
+  });
+
   $("btn-copy-logs").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(drawerLogLines.join("\n"));
@@ -924,7 +1107,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (explorerOpen || projectModalOpen) closeAllModals();
+      if (explorerOpen || projectModalOpen || env) closeAllModals();
       else if (currentDrawerID) closeDrawer();
     }
   });

@@ -19,6 +19,19 @@ In `config.json`, set `deploy_timeout_minutes` on the project’s entry under `a
 
 To update the Docker build-cache retention on an existing install, set `cleanup.builder_keep_storage` to `"2GB"` in `config.json` and restart Berth.
 
+## Edit env variables
+
+Click **Env** on a Compose project to edit its `.env` file. Save the file, then click **Redeploy**, because the running app keeps the old values until then.
+
+- Berth edits only the `.env` file in the main project folder, and only if Git ignores it.
+- Berth has no login. Each person who can open Berth can read and change these values.
+- If a value contains `$` or `#`, put it in single quotes.
+- You cannot change `COMPOSE_` and `DOCKER_` settings here, because they control Docker itself.
+- Berth does not keep a copy of the old file.
+- If `compose.yaml` mounts `.env` as a file into a container, restart that container on the server after you save.
+
+A deploy never replaces your private files. If a new commit adds a `.env` file, or a file that Git ignores and that is already on the server, the deploy stops.
+
 ## Open Berth with a different name
 
 Berth opens only on `localhost`, an IP address or a `.ts.net` name. To use a different name, add it to the config file and restart Berth:

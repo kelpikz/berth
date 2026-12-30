@@ -3,8 +3,10 @@ package gitops
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -218,6 +220,39 @@ func CurrentSHA(ctx context.Context, repoPath string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+// HasFile reports whether commit rev contains name in the project folder.
+func HasFile(ctx context.Context, repoPath, rev, name string) (bool, error) {
+	out, err := runGit(ctx, repoPath, 10*time.Second, "ls-tree", "--name-only", rev, "--", name)
+	return strings.TrimSpace(out) != "", err
+}
+
+// Ignores reports whether Git ignores name in the project folder. It is false
+// for a file that Git tracks.
+func Ignores(ctx context.Context, repoPath, name string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "check-ignore", "-q", "--", name)
+	cmd.Dir = repoPath
+	cmd.Env = Env()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return true, nil
+}
+
+// GitDir returns the path of the repo's .git folder.
+func GitDir(ctx context.Context, repoPath string) (string, error) {
+	out, err := runGit(ctx, repoPath, 10*time.Second, "rev-parse", "--absolute-git-dir")
+	return strings.TrimSpace(out), err
 }
 
 // Env returns environment variables that keep git non-interactive.

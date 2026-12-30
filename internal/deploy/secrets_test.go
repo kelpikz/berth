@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("BERTH_FAKE_DOCKER"); mode != "" {
 		fakeDocker(mode, strings.Join(os.Args[1:], " "))
 	}
+	// Lets git use the test folders.
+	os.Setenv("GIT_CONFIG_COUNT", "1")
+	os.Setenv("GIT_CONFIG_KEY_0", "safe.directory")
+	os.Setenv("GIT_CONFIG_VALUE_0", "*")
 	os.Exit(m.Run())
 }
 
@@ -79,9 +83,6 @@ func installFakeDocker(t *testing.T) {
 
 func newRepo(t *testing.T) string {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "safe.directory")
-	t.Setenv("GIT_CONFIG_VALUE_0", "*")
 	base := t.TempDir()
 	repo := filepath.Join(base, "api")
 	for _, args := range [][]string{

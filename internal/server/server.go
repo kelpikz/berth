@@ -21,6 +21,7 @@ import (
 	"berth/internal/cleanup"
 	"berth/internal/config"
 	"berth/internal/deploy"
+	"berth/internal/envfile"
 	"berth/internal/fsbrowse"
 	"berth/internal/gitops"
 	"berth/internal/health"
@@ -305,6 +306,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/apps/{id}", s.requireAction(s.handleUpdateApp))
 	s.mux.HandleFunc("DELETE /api/apps/{id}", s.requireAction(s.handleDeleteApp))
 
+	// The .env file. Reading it also needs the action header, because it has secrets.
+	s.mux.HandleFunc("GET /api/apps/{id}/env", s.requireAction(s.handleGetEnv))
+	s.mux.HandleFunc("PUT /api/apps/{id}/env", s.requireAction(s.handlePutEnv))
+
 	// Deploy & logs.
 	s.mux.HandleFunc("POST /api/apps/{id}/deploy", s.requireAction(s.handleDeploy))
 	s.mux.HandleFunc("GET /api/deploys/{id}", s.handleGetDeploy)
@@ -525,6 +530,60 @@ func (s *Server) handleDeleteApp(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, s.snapshotState())
+}
+
+// envApp returns the project for an env request, or writes an error.
+func (s *Server) envApp(w http.ResponseWriter, r *http.Request) (config.AppConfig, bool) {
+	app, ok := s.appByID(r.PathValue("id"))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown app id"})
+		return app, false
+	}
+	if app.Type != config.AppTypeCompose {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Berth can edit env variables only for Compose projects"})
+		return app, false
+	}
+	return app, true
+}
+
+func (s *Server) handleGetEnv(w http.ResponseWriter, r *http.Request) {
+	app, ok := s.envApp(w, r)
+	if !ok {
+		return
+	}
+	file, err := envfile.Load(r.Context(), app.Path)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, file)
+}
+
+func (s *Server) handlePutEnv(w http.ResponseWriter, r *http.Request) {
+	app, ok := s.envApp(w, r)
+	if !ok {
+		return
+	}
+	var body struct{ Text, Revision string }
+	// JSON can use up to 6 bytes for one character.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 7*envfile.MaxSize)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the request is not valid or is too large"})
+		return
+	}
+	var file envfile.File
+	err := s.deploys.WhenIdle(func() (err error) {
+		file, err = envfile.Save(r.Context(), app.Path, body.Text, body.Revision)
+		return err
+	})
+	if err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, deploy.ErrBusy) || errors.Is(err, envfile.ErrChanged) {
+			code = http.StatusConflict
+		}
+		writeJSON(w, code, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"revision": file.Revision})
 }
 
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -107,5 +108,22 @@ func TestDeployKeepsEnvFile(t *testing.T) {
 				t.Errorf("the new commit is not on the server: %v", err)
 			}
 		})
+	}
+}
+
+// A deploy or cleanup must not start while a file is saved.
+func TestWhenIdle(t *testing.T) {
+	m := &Manager{}
+	if err := m.WhenIdle(func() error {
+		if m.mu.TryLock() {
+			t.Error("a deploy can start during the save")
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	m.active = &activeRun{}
+	if err := m.WhenIdle(func() error { t.Error("the save ran during a deploy"); return nil }); !errors.Is(err, ErrBusy) {
+		t.Errorf("got error %v, want ErrBusy", err)
 	}
 }

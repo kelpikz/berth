@@ -801,22 +801,29 @@
     if (!env) return true;
     if (env.saving) return false;
     if (envChanged() && !window.confirm("Close without saving your changes?")) return false;
+    clearEnv();
+    return true;
+  }
+
+  function clearEnv() {
     env = null;
     setEnvText("");
     $("env-modal").classList.add("hidden");
-    return true;
   }
 
   async function saveEnv(e) {
     e.preventDefault();
     if (!env || env.saving || !envChanged()) return;
     const text = $("env-text").value;
-    env.saving = true;
+    const opened = env;
+    opened.saving = true;
     $("env-text").disabled = true;
     setEnvError("");
+    $("env-note").textContent = "Saving…";
     updateEnvButtons();
     try {
-      const res = await apiMutate("PUT", `/api/apps/${encodeURIComponent(env.cfg.id)}/env`, { text, revision: env.revision });
+      const res = await apiMutate("PUT", `/api/apps/${encodeURIComponent(opened.cfg.id)}/env`, { text, revision: opened.revision });
+      if (env !== opened) return;
       env.revision = res.revision;
       env.saved = true;
       setEnvText(text);
@@ -825,12 +832,13 @@
       $("env-note").textContent = "Saved. The running app still uses the old values. Redeploy to use the new ones."
         + (behind ? ` This also publishes ${behind} new commit${behind === 1 ? "" : "s"}.` : "");
     } catch (err) {
+      if (env !== opened) return;
+      $("env-note").textContent = "";
       setEnvError(err.message);
-    } finally {
-      env.saving = false;
-      $("env-text").disabled = false;
-      updateEnvButtons();
     }
+    env.saving = false;
+    $("env-text").disabled = false;
+    updateEnvButtons();
   }
 
   // --- Live Deploy Log Drawer ---
@@ -1018,6 +1026,12 @@
   });
   window.addEventListener("beforeunload", (e) => {
     if (env && envChanged()) e.preventDefault();
+  });
+  // The browser can keep a page that the user leaves, for its Back button.
+  window.addEventListener("pagehide", () => {
+    if (!env) return;
+    clearEnv();
+    $("modal-backdrop").classList.add("hidden");
   });
 
   $("btn-copy-logs").addEventListener("click", async () => {

@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +25,7 @@ func TestEnvAPI(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
 	repo, dataDir := t.TempDir(), t.TempDir()
-	runGitTest(t, repo, "init", "-q")
+	runGitTest(t, repo, "init", "-q", "--initial-branch=main")
 	envPath := filepath.Join(repo, ".env")
 	_ = os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(".env\n"), 0o644)
 	_ = os.WriteFile(envPath, []byte("PASSWORD="+secret+"\n"), 0o600)
@@ -45,6 +44,8 @@ func TestEnvAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := New(cfg, cfgPath, mgr).Handler()
+	runGitTest(t, repo, "add", ".")
+	runGitTest(t, repo, "commit", "-q", "-m", "v1")
 
 	// call returns the status code and the body. An empty text sends no body.
 	call := func(what, method, path, text, rev string, header map[string]string) (int, string) {
@@ -114,6 +115,24 @@ func TestEnvAPI(t *testing.T) {
 	code, body = call("too large", "PUT", "/api/apps/api/env", strings.Repeat("x", 1<<20), open(), ui)
 	refused("too large", code, body, http.StatusBadRequest)
 
+	// The health check of this deploy waits, so the deploy still runs during the save.
+	rev, checked, release, done := open(), make(chan struct{}, 9), make(chan struct{}), make(chan struct{})
+	site := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { checked <- struct{}{}; <-release }))
+	defer site.Close()
+	busy := config.AppConfig{ID: "site", Type: config.AppTypeStatic, Path: repo, Branch: "main", Remote: ".", HealthURLs: []string{site.URL}}
+	if _, err := mgr.Start(t.Context(), busy, func(string) { close(done) }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-checked:
+	case <-done:
+		t.Fatalf("the deploy stopped early: %+v", mgr.History())
+	}
+	code, body = call("save during a deploy", "PUT", "/api/apps/api/env", "A=1", rev, ui)
+	refused("save during a deploy", code, body, http.StatusConflict)
+	close(release)
+	<-done
+
 	if raw, _ := os.ReadFile(envPath); string(raw) != "PASSWORD="+secret+"\nTAB=1\n" {
 		t.Errorf("the file is wrong: %q", raw)
 	}
@@ -129,42 +148,4 @@ func TestEnvAPI(t *testing.T) {
 	if strings.Contains(all, secret) {
 		t.Error("the secret is in the state, the logs or the data folder")
 	}
-}
-
-// A save and a deploy must never run at the same time.
-func TestEnvSaveWaitsForDeploy(t *testing.T) {
-	mgr, err := deploy.NewManager(t.TempDir(), config.CleanupConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	release := make(chan struct{})
-	app := config.AppConfig{ID: "api", Type: config.AppTypeStatic, Path: t.TempDir(), Branch: "main", Remote: "origin"}
-	if err := mgr.WhenIdle(func() error { return nil }); err != nil {
-		t.Fatalf("idle: %v", err)
-	}
-	finished := make(chan struct{})
-	if _, err := mgr.Start(t.Context(), app, func(string) { <-release; close(finished) }); err != nil {
-		t.Fatal(err)
-	}
-	// The deploy needs at least one git command, so it still runs here.
-	if err := mgr.WhenIdle(func() error { t.Error("the save ran during a deploy"); return nil }); !errors.Is(err, deploy.ErrBusy) {
-		t.Errorf("got error %v, want ErrBusy", err)
-	}
-	close(release)
-	<-finished
-
-	// A deploy that starts during a save must wait for the save.
-	saved := false
-	started := make(chan struct{})
-	_ = mgr.WhenIdle(func() error {
-		go func() {
-			defer close(started)
-			if _, err := mgr.Start(t.Context(), app, nil); err != nil || !saved {
-				t.Errorf("the deploy started before the save finished (err %v)", err)
-			}
-		}()
-		saved = true
-		return nil
-	})
-	<-started
 }

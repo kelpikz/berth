@@ -234,12 +234,17 @@ func Ignores(ctx context.Context, repoPath, name string) (bool, error) {
 	cmd := exec.CommandContext(ctx, "git", "check-ignore", "-q", "--", name)
 	cmd.Dir = repoPath
 	cmd.Env = Env()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	err := cmd.Run()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return true, nil
 }
 
 // GitDir returns the path of the repo's .git folder.

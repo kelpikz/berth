@@ -298,6 +298,17 @@ func (m *Manager) RunCleanup(ctx context.Context, trigger string) (cleanup.Resul
 	return res, nil
 }
 
+// WhenIdle runs fn, and no deploy or cleanup can start before it returns.
+// It must be quick, because it also blocks the status page.
+func (m *Manager) WhenIdle(fn func() error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.active != nil {
+		return ErrBusy
+	}
+	return fn()
+}
+
 // Start launches a background deploy for app. Only one deploy can run globally at a time.
 func (m *Manager) Start(ctx context.Context, app config.AppConfig, onDone func(appID string)) (Summary, error) {
 	m.mu.Lock()
@@ -372,7 +383,14 @@ func (m *Manager) execute(parentCtx context.Context, app config.AppConfig, run *
 	}
 }
 
-func (m *Manager) deployStatic(ctx context.Context, app config.AppConfig, run *activeRun) error {
+// incomingRef holds the fetched commit until it is safe to use. The status
+// checks fetch too, so FETCH_HEAD can change at any time.
+const incomingRef = "refs/berth/incoming"
+
+// pullCode updates the project folder to the newest commit. Git ignores private
+// files such as .env, and "git pull" replaces an ignored file without a warning
+// if a new commit adds it. This function stops instead.
+func pullCode(ctx context.Context, app config.AppConfig, run *activeRun) error {
 	oldSHA, err := gitops.PreflightPull(ctx, app.Path, app.Branch)
 	if err != nil {
 		return err
@@ -382,8 +400,31 @@ func (m *Manager) deployStatic(ctx context.Context, app config.AppConfig, run *a
 	run.mu.Unlock()
 	run.appendLine(fmt.Sprintf("Current HEAD: %s (branch %s)", shortSHA(oldSHA), app.Branch))
 
-	if err := streamCommand(ctx, app.Path, gitops.Env(), run.appendLine, "git", "pull", "--ff-only", app.Remote, app.Branch); err != nil {
-		return fmt.Errorf("git pull: %w", err)
+	git := func(args ...string) error {
+		if err := streamCommand(ctx, app.Path, gitops.Env(), run.appendLine, "git", args...); err != nil {
+			return fmt.Errorf("git %s: %w", args[0], err)
+		}
+		return nil
+	}
+	if err := git("fetch", app.Remote, "+refs/heads/"+app.Branch+":"+incomingRef); err != nil {
+		return err
+	}
+	had, err := gitops.HasFile(ctx, app.Path, oldSHA, ".env")
+	if err != nil {
+		return fmt.Errorf("check for .env: %w", err)
+	}
+	adds, err := gitops.HasFile(ctx, app.Path, incomingRef, ".env")
+	if err != nil {
+		return fmt.Errorf("check for .env: %w", err)
+	}
+	if adds && !had {
+		return errors.New("the new commits contain a .env file. Berth changed nothing. Remove .env from the repo, push, and try again. If the file had real secrets, change them, because they stay in the Git history")
+	}
+	if had && !adds {
+		return errors.New("the new commits remove .env from the repo, and Git would also delete it on the server. Berth changed nothing. On the server, copy .env to a safe place, run git pull, and put the file back")
+	}
+	if err := git("merge", "--ff-only", "--no-overwrite-ignore", incomingRef); err != nil {
+		return err
 	}
 
 	if newSHA, err := gitops.CurrentSHA(ctx, app.Path); err == nil {
@@ -391,6 +432,13 @@ func (m *Manager) deployStatic(ctx context.Context, app config.AppConfig, run *a
 		run.rec.NewSHA = shortSHA(newSHA)
 		run.mu.Unlock()
 		run.appendLine(fmt.Sprintf("Updated HEAD: %s", shortSHA(newSHA)))
+	}
+	return nil
+}
+
+func (m *Manager) deployStatic(ctx context.Context, app config.AppConfig, run *activeRun) error {
+	if err := pullCode(ctx, app, run); err != nil {
+		return err
 	}
 
 	if strings.TrimSpace(app.BuildCmd) != "" {
@@ -432,24 +480,8 @@ func (m *Manager) deployCompose(ctx context.Context, app config.AppConfig, run *
 		}
 	}
 
-	oldSHA, err := gitops.PreflightPull(ctx, app.Path, app.Branch)
-	if err != nil {
+	if err := pullCode(ctx, app, run); err != nil {
 		return err
-	}
-	run.mu.Lock()
-	run.rec.OldSHA = shortSHA(oldSHA)
-	run.mu.Unlock()
-	run.appendLine(fmt.Sprintf("Current HEAD: %s (branch %s)", shortSHA(oldSHA), app.Branch))
-
-	if err := streamCommand(ctx, app.Path, gitops.Env(), run.appendLine, "git", "pull", "--ff-only", app.Remote, app.Branch); err != nil {
-		return fmt.Errorf("git pull: %w", err)
-	}
-
-	if newSHA, err := gitops.CurrentSHA(ctx, app.Path); err == nil {
-		run.mu.Lock()
-		run.rec.NewSHA = shortSHA(newSHA)
-		run.mu.Unlock()
-		run.appendLine(fmt.Sprintf("Updated HEAD: %s", shortSHA(newSHA)))
 	}
 
 	// Validate compose config and .env before spending RAM on a build.
